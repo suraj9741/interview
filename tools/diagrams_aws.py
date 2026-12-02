@@ -2659,6 +2659,194 @@ SERVERLESS = [sls_overview, sls_examples, sls_limits_pricing, sls_concurrency, s
               sls_dynamodb, sls_dax, sls_streams_global, sls_backup_s3, sls_api_gateway, sls_stepfn_cognito]
 
 
+# ---------------------------------------------------------------------------------------------
+# Databases in AWS (15-databases.md), course section "Databases in AWS"; facts checked 2 Dec 2026
+# ---------------------------------------------------------------------------------------------
+def db_types():
+    d = Diagram("db-01-database-types", 960, 690, "Databases in AWS: pick the database by data model and access pattern")
+    d.group("q", 20, 46, 920, 132, "Choosing the right database: the questions to ask (course)", "aws-gen", aws=True, icon="database", size=12)
+    d.text("q1", 34, 76, 450, 100, "• Read-heavy, write-heavy or balanced? Throughput needs?\n  Will it change, scale or fluctuate during the day?\n• How much data, for how long? Will it grow?\n  Average object size? How is it accessed?\n• Data durability? Source of truth for the data?\n• Latency requirements? Concurrent users?", size=10, align="left", valign="top")
+    d.text("q2", 490, 76, 440, 100, "• Data model? How will you query it? Joins?\n  Structured? Semi-structured?\n• Strong schema or more flexibility? Reporting? Search?\n  RDBMS or NoSQL?\n• License costs? Switch to a cloud-native DB such as Aurora?", size=10, align="left", valign="top")
+    cats = [
+        ("RDBMS (= SQL / OLTP)", "aws-storage", [("rds", "RDS"), ("aurora", "Aurora")], "great for JOINS, transactions"),
+        ("NoSQL (no joins, no SQL)", "aws-storage", [("dynamodb", "DynamoDB\n(~JSON)"), ("elasticache", "ElastiCache\n(key/value)"), ("documentdb", "DocumentDB\n(MongoDB)"), ("keyspaces", "Keyspaces\n(Cassandra)")], "Neptune (graph) is NoSQL too"),
+        ("Object store", "aws-gen", [("s3", "S3\n(big objects)"), ("glacier-service", "Glacier\n(backups, archive)")], "not a database, but a key/value store"),
+        ("Data warehouse (= SQL analytics / BI)", "aws-analytics", [("redshift", "Redshift\n(OLAP)"), ("athena", "Athena"), ("emr", "EMR")], "analytics, NOT OLTP"),
+        ("Search", "aws-analytics", [("opensearch", "OpenSearch\n(JSON)")], "free text, unstructured search"),
+        ("Graph", "aws-storage", [("neptune", "Neptune")], "relationships between data"),
+        ("Ledger", "aws-security", [("qldb", "QLDB")], "END OF SUPPORT 31 Jul 2025"),
+        ("Time series", "aws-storage", [("timestream", "Timestream")], "LiveAnalytics closed to new\ncustomers 20 Jun 2025"),
+    ]
+    pos = [(20, 192, 300), (330, 192, 610), (20, 354, 300), (330, 354, 380), (720, 354, 220), (20, 516, 220), (250, 516, 220), (480, 516, 460)]
+    for i, ((title, pal, items, note), (x, y, w)) in enumerate(zip(cats, pos)):
+        d.group(f"c{i}", x, y, w, 150, title, pal, aws=True, size=11)
+        step = min(130, (w - 20) / max(1, len(items)))
+        for j, (ic, lab) in enumerate(items):
+            node(d, f"c{i}n{j}", x + 10 + j * step + step / 2 - 20, y + 34, ic, lab, size=40, w=step, lsize=9)
+        d.text(f"c{i}t", x + 8, y + 114, w - 16, 32, note, size=9, italic=True)
+    return d
+
+
+def db_replication():
+    d = Diagram("db-02-replicas-and-az-copies", 960, 760, "How many copies and replicas? Replication and high availability per database")
+    d.group("rds", 20, 46, 450, 220, "Amazon RDS: instance + EBS", "aws-storage", aws=True, icon="rds", size=12)
+    node(d, "rp", 50, 86, "rds", "Primary\n(AZ A)", size=40, w=90, lsize=9)
+    node(d, "rs", 50, 170, "rds-multiaz", "Multi-AZ standby\n(AZ B, SYNC,\nnot readable)", size=40, w=110, lsize=9)
+    for i in range(3):
+        node(d, f"rr{i}", 220 + i * 70, 86, "rds", f"Read\nreplica {i + 1 if i < 2 else 15}", size=34, w=70, lsize=9)
+    d.edge("rp", "rr0", "ASYNC")
+    d.text("rdt", 176, 150, 290, 112, "• Up to 15 read replicas per source (MySQL,\n  MariaDB, PostgreSQL, Oracle, SQL Server EE;\n  Oracle: AWS advises max 5)\n• Same AZ, cross-AZ or cross-Region\n• Multi-AZ DB cluster: 1 writer + 2 READABLE\n  standbys in 3 AZs", size=9, align="left", valign="top")
+    d.group("aur", 490, 46, 450, 220, "Aurora / DocumentDB / Neptune: shared cluster volume", "aws-storage", aws=True, icon="aurora", size=12)
+    node(d, "aw", 520, 86, "aurora-instance", "Writer", size=36, w=70, lsize=9)
+    for i in range(3):
+        node(d, f"ar{i}", 620 + i * 66, 86, "aurora-instance", "Replica" if i < 2 else "…15", size=36, w=66, lsize=9)
+    for a in range(3):
+        d.box(f"az{a}", 510 + a * 140, 160, 132, 44, f"AZ {'ABC'[a]}: 2 copies", "card", size=9, auto_icon=False)
+        square(d, f"az{a}")
+    d.text("aut", 504, 210, 430, 52, "ONE storage volume = 6 copies across 3 AZs (writes need 4/6,\nreads 3/6), self-healing · up to 15 replicas share it (no copy per\nreplica) · Aurora 256 TiB, DocumentDB 128/256 TiB, Neptune 128 TiB", size=9, align="left", valign="top")
+    d.group("ddb", 20, 282, 300, 200, "DynamoDB", "aws-storage", aws=True, icon="dynamodb", size=12)
+    node(d, "dt", 50, 318, "dynamodb", "Table", size=36, w=70, lsize=9)
+    d.text("ddt", 130, 314, 186, 80, "Multi-AZ by default\n(replicated across 3 AZs\nin the Region, automatic)", size=9, align="left", valign="top")
+    d.text("ddt2", 34, 396, 280, 82, "• No replicas to manage, serverless\n• Global Tables: active-ACTIVE in\n  many Regions\n• DAX cache: 1 primary + up to 10 replicas", size=9, align="left", valign="top")
+    d.group("ks", 330, 282, 300, 200, "Keyspaces (Cassandra)", "aws-storage", aws=True, icon="keyspaces", size=12)
+    for i in range(3):
+        node(d, f"k{i}", 360 + i * 86, 318, "keyspaces", f"Copy {i + 1}\nAZ {'ABC'[i]}", size=34, w=80, lsize=9)
+    d.text("kst", 344, 396, 280, 82, "• Data replicated 3 TIMES across\n  multiple AZs (automatic)\n• Serverless, no replicas to manage\n• Multi-Region replication available", size=9, align="left", valign="top")
+    d.group("ec", 640, 282, 300, 200, "ElastiCache (Valkey / Redis OSS)", "aws-storage", aws=True, icon="elasticache", size=12)
+    node(d, "ep", 670, 318, "elasticache", "Primary", size=34, w=70, lsize=9)
+    node(d, "er", 770, 318, "elasticache", "Up to 5\nreplicas", size=34, w=80, lsize=9)
+    d.edge("ep", "er")
+    d.text("ect", 654, 396, 280, 82, "• Per shard: 1 primary + 0-5 replicas\n• Cluster mode enabled: up to 500 shards\n• Multi-AZ auto failover\n• Memcached: NO replication, no HA", size=9, align="left", valign="top")
+    d.group("oth", 20, 498, 920, 120, "The others", "aws-analytics", aws=True, size=12)
+    row(d, "o1", 34, 530, 300, "opensearch", "OpenSearch: Multi-AZ with Standby = 3 AZs,\n1 zone standby, 99.99% · 3 dedicated masters", h=40, size=9)
+    row(d, "o2", 340, 530, 290, "redshift", "Redshift: Multi-AZ (RA3/RG) = 2 AZs, one\nendpoint · snapshots copy to another Region", h=40, size=9)
+    row(d, "o3", 640, 530, 290, "s3", "S3: Standard stores in ≥ 3 AZs (One Zone-IA: 1)\n11 nines durability · CRR / SRR", h=40, size=9)
+    row(d, "o4", 34, 574, 300, "timestream", "Timestream: memory store (recent) +\nmagnetic store (history), serverless", h=40, size=9)
+    row(d, "o5", 340, 574, 290, "athena", "Athena: serverless, data lives in S3\n(S3 gives the durability)", h=40, size=9)
+    row(d, "o6", 640, 574, 290, "emr", "EMR: Hadoop/Spark cluster on EC2\n(master, core, task nodes)", h=40, size=9)
+    d.box("tip", 20, 632, 920, 112, "Exam numbers\n• 15 read replicas: RDS, Aurora, DocumentDB, Neptune.   • 6 copies / 3 AZs: Aurora, DocumentDB, Neptune (same storage design).\n"
+          "• 3 copies / multi-AZ: Keyspaces; DynamoDB replicates across 3 AZs.   • 5 replicas per shard: ElastiCache Valkey / Redis OSS.\n"
+          "• Aurora Global Database: up to 10 secondary Regions, up to 16 read replicas in each, lag < 1 s, RTO < 1 min.\n"
+          "• Read replica = ASYNC, readable, scales reads.  Multi-AZ standby = SYNC, for failover (single-AZ-instance standby not readable).", "exam", size=10, align="left")
+    return d
+
+
+def db_decision():
+    d = Diagram("db-03-which-database", 960, 740, "Which database? Follow the exam keywords")
+    d.box("start", 360, 46, 240, 44, "What does the question say?", "gray", size=12, bold=True, auto_icon=False)
+    picks = [
+        ("joins, SQL, transactions, OLTP,\n\"lift and shift MySQL/Oracle\"", "rds", "RDS, or Aurora for\nHA / speed / less ops"),
+        ("NoSQL key-value, serverless,\nms latency, any scale, sessions", "dynamodb", "DynamoDB\n(+ DAX for µs reads)"),
+        ("in-memory cache, sub-ms,\nleaderboard, session store", "elasticache", "ElastiCache (Valkey,\nRedis OSS, Memcached)"),
+        ("MongoDB, JSON documents", "documentdb", "DocumentDB"),
+        ("Apache Cassandra, CQL", "keyspaces", "Keyspaces"),
+        ("graph, social network, friends\nof friends, fraud rings", "neptune", "Neptune"),
+        ("time series, IoT metrics,\ntelemetry over time", "timestream", "Timestream (new\ncustomers: InfluxDB)"),
+        ("immutable ledger, crypto-\ngraphically verifiable history", "qldb", "QLDB (shut down 2025)\n→ Aurora PostgreSQL"),
+        ("data warehouse, OLAP, BI,\ncomplex analytic SQL on PBs", "redshift", "Redshift"),
+        ("serverless SQL on files in S3,\nad-hoc, logs (VPC/ELB/CloudTrail)", "athena", "Athena"),
+        ("Hadoop, Spark, big data\nprocessing on a cluster", "emr", "EMR"),
+        ("full-text search, partial match,\nsearch any field, log analytics", "opensearch", "OpenSearch"),
+        ("big files / objects, static\ncontent, data lake, archive", "s3", "S3 / Glacier"),
+    ]
+    for i, (kw, ic, svc) in enumerate(picks):
+        col, r = i % 2, i // 2
+        x, y = 20 + col * 470, 106 + r * 76
+        d.box(f"k{i}", x, y, 230, 64, kw, "card", size=9, bold_first=False, auto_icon=False)
+        square(d, f"k{i}")
+        node(d, f"s{i}", x + 256, y + 14, ic, None, size=36)
+        d.text(f"t{i}", x + 300, y, 160, 64, svc, size=9, bold=True, align="left")
+        d.edge(f"k{i}", f"s{i}")
+    d.box("tip", 20, 640, 920, 86, "Traps\n• Redshift is OLAP (analytics), never the answer for OLTP transactions.   • DynamoDB has no joins; item max 400 KB (big objects → S3 + pointer).\n"
+          "• Search on any field in DynamoDB data → DynamoDB Streams → Lambda → OpenSearch.   • \"Unpredictable, intermittent relational\" → Aurora Serverless v2.\n"
+          "• \"No new customers\": QLDB (shut down 31 Jul 2025), Timestream for LiveAnalytics (closed 20 Jun 2025), S3 Select. Old exam questions may still use them.", "exam", size=10, align="left")
+    return d
+
+
+def db_neptune_streams():
+    d = Diagram("db-04-neptune-graph-streams", 960, 560, "Amazon Neptune: graph database and Neptune Streams")
+    d.group("g", 20, 46, 450, 330, "A graph dataset: a social network", "aws-storage", aws=True, icon="neptune", size=12)
+    node(d, "u1", 60, 90, "user", "User A", size=36, w=70)
+    node(d, "u2", 360, 90, "user", "User B", size=36, w=70)
+    node(d, "p", 210, 170, "generic-app", "Post", size=36, w=70)
+    node(d, "c", 210, 262, "sqs-message", "Comment", size=36, w=80)
+    node(d, "u3", 60, 262, "user", "User C", size=36, w=70)
+    d.edge("u1", "u2", "friends", both=True); d.edge("u1", "p", "posts"); d.edge("u2", "p", "likes / shares")
+    d.edge("c", "p", "on"); d.edge("u3", "c", "likes")
+    d.text("gt", 270, 300, 196, 70, "Users have friends, posts\nhave comments, comments\nhave likes from users…", size=9, align="left", valign="top")
+    d.group("f", 490, 46, 450, 330, "Neptune facts", "aws-storage", aws=True, icon="neptune", size=12)
+    d.text("ft", 504, 78, 430, 294, "• Fully managed GRAPH database\n• Highly connected datasets, optimized for complex,\n  hard queries; billions of relations, milliseconds latency\n• Highly available across 3 AZs, up to 15 read replicas\n  (docs: 6 copies across 3 AZs, quorum writes)\n• Storage up to 128 TiB\n• Query languages: Gremlin, openCypher, SPARQL\n• Neptune Serverless: 1 to 128 NCUs (1 NCU = 2 GiB RAM)\n• Point-in-time recovery, continuous backup to S3\n• Use cases: knowledge graphs (Wikipedia), fraud detection,\n  recommendation engines, social networking", size=10, align="left", valign="top")
+    d.group("s", 20, 392, 920, 152, "Neptune Streams: ordered change log of the graph", "aws-appint", aws=True, size=12)
+    node(d, "nc", 50, 430, "neptune", "Neptune cluster\n(writes)", size=36, w=110, lsize=9)
+    node(d, "ns", 210, 430, "neptune", "Neptune Streams\n(HTTP REST API)", size=36, w=120, lsize=9)
+    node(d, "rd", 380, 430, "lambda", "Streams reader app\n(HTTP GET)", size=36, w=120, lsize=9)
+    for i, (ic, lab) in enumerate([("s3", "S3"), ("opensearch", "OpenSearch"), ("elasticache", "ElastiCache")]):
+        node(d, f"t{i}", 540 + i * 70, 430, ic, lab, size=32, w=70, lsize=9)
+    d.edge("nc", "ns"); d.edge("ns", "rd"); d.edge("rd", "t0")
+    d.text("st", 760, 420, 176, 120, "• Real-time, ORDERED\n• Available right after write\n• No duplicates, strict order\n• Notify on changes, sync to\n  another store, replicate\n  across Regions", size=9, align="left", valign="top")
+    return d
+
+
+def db_timestream():
+    d = Diagram("db-05-timestream-architecture", 960, 470, "Amazon Timestream: serverless time series database (architecture from the course)")
+    d.group("in", 20, 46, 280, 280, "Write (ingest)", "aws-appint", aws=True, size=12)
+    for i, (ic, lab) in enumerate([("iot-core", "AWS IoT"), ("lambda", "Lambda"), ("kinesis-data-streams", "Kinesis Data Streams"), ("prometheus", "Prometheus"), ("msk", "Amazon MSK"), ("flink", "Managed Flink")]):
+        node(d, f"i{i}", 50 + (i % 2) * 130, 80 + (i // 2) * 80, ic, lab, size=34, w=120, lsize=9)
+    d.group("ts", 340, 46, 280, 280, "Amazon Timestream", "aws-storage", aws=True, icon="timestream", size=12)
+    node(d, "t", 455, 84, "timestream", "Time series DB", size=48, w=120)
+    d.box("mem", 356, 160, 248, 46, "Memory store: recent data\nfast point-in-time queries", "card", size=9, auto_icon=False)
+    d.box("mag", 356, 214, 248, 46, "Magnetic store: historical data\ncost-optimized, analytic queries", "card", size=9, auto_icon=False)
+    square(d, "mem", "mag")
+    d.text("tt", 356, 266, 248, 56, "retention policies move data\nmemory → magnetic automatically", size=9, italic=True)
+    d.group("out", 660, 46, 280, 280, "Read (query, analyze)", "aws-analytics", aws=True, size=12)
+    for i, (ic, lab) in enumerate([("quicksight", "QuickSight"), ("sagemaker", "SageMaker"), ("grafana", "Grafana"), ("database", "Any JDBC client")]):
+        node(d, f"o{i}", 690 + (i % 2) * 130, 80 + (i // 2) * 100, ic, lab, size=34, w=120, lsize=9)
+    d.edge("in", "ts"); d.edge("ts", "out")
+    d.box("tip", 20, 340, 920, 116, "Facts and status\n• Fully managed, fast, scalable, serverless; auto scales; trillions of events per day; 1000s of times faster and 1/10th the cost of relational DBs (course).\n"
+          "• Scheduled queries, multi-measure records, SQL compatibility, built-in time series functions, encryption in transit and at rest.\n"
+          "• Docs: Timestream for LiveAnalytics (the engine above) is CLOSED to new customers since 20 Jun 2025; AWS recommends Timestream for InfluxDB\n"
+          "  (managed InfluxDB, Multi-AZ, backups 1-365 days).  Exam: \"time series / IoT telemetry\" → Timestream.", "exam", size=10, align="left")
+    return d
+
+
+def db_backups():
+    d = Diagram("db-06-backup-and-scaling", 960, 560, "Backups, point-in-time recovery and scaling, side by side")
+    hdr = ["Database", "Automated backup / PITR", "Manual / on-demand", "Scaling / serverless"]
+    widths = [170, 270, 220, 260]
+    rows = [
+        ("rds", "RDS", "0-35 days, PITR (restore = new DB)", "manual snapshot, kept until deleted", "storage auto scaling; resize instance"),
+        ("aurora", "Aurora", "1-35 days, PITR, Backtrack (MySQL)", "snapshots; cloning (fast copy)", "15 replicas + auto scaling; Serverless v2"),
+        ("dynamodb", "DynamoDB", "PITR 1-35 days (configurable)", "on-demand backups, kept until deleted", "on-demand (default) or provisioned"),
+        ("elasticache", "ElastiCache", "Valkey / Redis OSS: automatic\nbackups (Memcached: serverless only)", "manual snapshot (.rdb)", "shards + replicas; Serverless"),
+        ("documentdb", "DocumentDB", "up to 35 days, PITR", "manual cluster snapshots", "15 replicas; elastic clusters"),
+        ("neptune", "Neptune", "PITR, continuous backup to S3", "manual cluster snapshots", "15 replicas; Serverless (NCU)"),
+        ("keyspaces", "Keyspaces", "PITR fixed 35 days", "AWS Backup", "on-demand or provisioned + auto"),
+        ("redshift", "Redshift", "auto every 8 h / 5 GB, 1-35 days", "manual, kept until deleted;\ncross-Region copy", "add nodes; Redshift Serverless"),
+        ("opensearch", "OpenSearch", "automated snapshots", "manual snapshots to S3", "add nodes; OpenSearch Serverless"),
+        ("s3", "S3", "versioning (not a backup per se)", "replication, AWS Backup", "infinite, serverless"),
+    ]
+    x0, y0 = 20, 50
+    xs = [x0]
+    for w in widths[:-1]:
+        xs.append(xs[-1] + w)
+    for j, h in enumerate(hdr):
+        d.box(f"h{j}", xs[j], y0, widths[j], 30, h, "aws-storage", size=10, bold=True, auto_icon=False)
+        square(d, f"h{j}")
+    for i, (ic, name, a, m, s) in enumerate(rows):
+        y = y0 + 30 + i * 36
+        d.box(f"r{i}0", xs[0], y, widths[0], 36, name, "card", size=10, bold=True, icon=ic, icon_size=24)
+        for j, t in enumerate([a, m, s], start=1):
+            d.box(f"r{i}{j}", xs[j], y, widths[j], 36, t, "card", size=9, bold_first=False, auto_icon=False)
+        square(d, *[f"r{i}{j}" for j in range(4)])
+    d.box("tip", 20, 450, 920, 96, "Exam\n• \"Keep backups longer than 35 days\" → manual snapshots or AWS Backup (automated backups stop at 35 days).\n"
+          "• Every PITR / snapshot RESTORE creates a NEW database (new endpoint): RDS, Aurora, DynamoDB (new table), DocumentDB, Keyspaces.\n"
+          "• \"Copy of prod for testing, fast\" → Aurora cloning.  \"Undo a bad change in place, MySQL\" → Aurora Backtrack.", "exam", size=10, align="left")
+    return d
+
+
+DATABASES = [db_types, db_replication, db_decision, db_neptune_streams, db_timestream, db_backups]
+
+
 ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_assume, mfa_password,
        security_tools, shared_responsibility,
        global_infra,
@@ -2666,7 +2854,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        ec2_ips, placement_groups, eni_hibernate,
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
-       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES
 
 if __name__ == "__main__":
     force = "--force" in sys.argv
