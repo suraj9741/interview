@@ -160,6 +160,12 @@ DRAWIO_AWS = {  # icon file name: (kind, mxgraph.aws4 name, fill colour); kind "
     # EKS (stencil names checked against the aws4 set 26 Nov 2026)
     "eks": ("service", "eks", COMPUTE), "container": ("resource", "container_1", COMPUTE),
     "nat-gateway": ("resource", "nat_gateway", NETWORK),
+    # Databases section (15-databases.md), stencil names checked against the aws4 set 2 Dec 2026
+    "documentdb": ("service", "documentdb_with_mongodb_compatibility", DATABASE), "neptune": ("service", "neptune", DATABASE),
+    "keyspaces": ("service", "keyspaces", DATABASE), "timestream": ("service", "timestream", DATABASE),
+    "qldb": ("service", "quantum_ledger_database", DATABASE), "emr": ("service", "emr", ANALYTICS),
+    "quicksight": ("service", "quicksight", ANALYTICS), "glue": ("service", "glue", ANALYTICS),
+    "aws-backup": ("service", "backup", STORAGE),
 }
 
 
