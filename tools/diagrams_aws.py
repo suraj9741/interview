@@ -2283,6 +2283,382 @@ def ctr_anywhere():
 CONTAINERS = [ctr_docker, ctr_services, ctr_iam, ctr_lb_volumes, ctr_scaling, ctr_patterns, ctr_ecr, ctr_eks, ctr_anywhere]
 
 
+# ---- Serverless (course section 16) -------------------------------------------------------------
+def sls_overview():
+    d = Diagram("sls-01-serverless-overview", 960, 640, "Serverless on AWS: you deploy code, AWS runs (and hides) the servers")
+    d.group("what", 20, 46, 450, 210, "What's serverless?", "aws-compute", aws=True, icon="lambda", size=12)
+    d.text("wt", 34, 78, 430, 170, "• New paradigm: developers don't manage servers anymore\n• They just deploy code... they just deploy FUNCTIONS!\n• Initially: Serverless == FaaS (Function as a Service)\n• Pioneered by AWS Lambda; now also anything managed:\n  databases, messaging, storage, etc.\n• Serverless does NOT mean there are no servers:\n  you just don't manage / provision / see them", size=10, align="left", valign="top")
+    d.group("svc", 490, 46, 450, 210, "Serverless in AWS (course list)", "aws-appint", aws=True, size=12)
+    items = [("lambda", "AWS Lambda"), ("dynamodb", "DynamoDB"), ("cognito", "Amazon Cognito"), ("api-gateway", "API Gateway"), ("s3", "Amazon S3"),
+             ("sns", "SNS & SQS"), ("firehose", "Data Firehose"), ("aurora", "Aurora Serverless"), ("step-functions", "Step Functions"), ("fargate", "Fargate")]
+    for i, (ic, lab) in enumerate(items):
+        node(d, f"s{i}", 520 + (i % 5) * 84, 80 + (i // 5) * 86, ic, lab, size=36, w=90, lsize=9)
+    d.group("ec2", 20, 272, 450, 200, "Amazon EC2", "aws-gen", aws=True, icon="ec2", size=12)
+    node(d, "ei", 50, 316, "ec2-instance", "Virtual server", size=48, w=110)
+    d.text("et", 170, 306, 290, 150, "• Virtual SERVER in the cloud\n• Limited by RAM and CPU\n• Continuously running (you pay while it runs)\n• Scaling means intervention to\n  add / remove servers", size=10, align="left", valign="top")
+    d.group("lam", 490, 272, 450, 200, "AWS Lambda", "aws-compute", aws=True, icon="lambda", size=12)
+    node(d, "li", 520, 316, "lambda-fn", "Virtual function", size=48, w=110)
+    d.text("lt", 640, 306, 290, 150, "• Virtual FUNCTIONS: no servers to manage!\n• Limited by time: SHORT executions\n  (course 15 min; docs now 30 min)\n• Runs ON-DEMAND (pay per request + duration)\n• Scaling is AUTOMATED", size=10, align="left", valign="top")
+    d.box("ben", 20, 488, 450, 136, "Benefits of Lambda\n• Easy pricing: pay per request and compute time\n• Free tier: 1M requests + 400,000 GB-seconds per month\n• Integrated with the whole AWS suite and many languages\n• Easy monitoring through CloudWatch\n• Up to 10 GB (10,240 MB) of RAM per function\n• More RAM also gives more CPU and network", "card", size=10, align="left", icon="lambda", icon_size=30)
+    d.box("lang", 490, 488, 450, 136, "Languages (docs, Nov 2026)\n• Managed: Node.js, Python, Java, .NET, Ruby (course adds PowerShell)\n• OS-only runtime provided.al2023 for Go, Rust, anything\n  (custom runtime / Runtime API; go1.x is deprecated)\n• Container image up to 10 GB, must implement the Lambda\n  Runtime API (AWS base images include it)\n• Arbitrary Docker images → ECS / Fargate is preferred", "exam", size=10, align="left")
+    return d
+
+
+def sls_examples():
+    d = Diagram("sls-02-lambda-examples", 960, 560, "Lambda integrations and two classic examples: thumbnails and a serverless CRON job")
+    d.group("int", 20, 46, 920, 130, "Main Lambda integrations (event sources and targets)", "aws-compute", aws=True, icon="lambda", size=12)
+    items = [("api-gateway", "API Gateway"), ("kinesis-data-streams", "Kinesis"), ("dynamodb", "DynamoDB"), ("s3", "S3"), ("cloudfront", "CloudFront"),
+             ("eventbridge", "EventBridge\n(CW Events)"), ("logs", "CloudWatch\nLogs"), ("sns", "SNS"), ("sqs", "SQS"), ("cognito", "Cognito")]
+    for i, (ic, lab) in enumerate(items):
+        node(d, f"i{i}", 50 + i * 90, 80, ic, lab, size=36, w=88, lsize=9)
+    d.group("th", 20, 192, 920, 170, "Example: serverless thumbnail creation", "aws-storage", aws=True, icon="s3", size=12)
+    node(d, "u", 40, 236, "users", "User", size=40, w=70)
+    node(d, "b1", 170, 236, "s3-bucket", "S3 bucket\n(new image)", size=44, w=110)
+    node(d, "fn", 400, 236, "lambda-fn", "Lambda function\ncreates a thumbnail", size=48, w=150)
+    node(d, "b2", 680, 214, "s3-bucket", "S3: new thumbnail", size=40, w=150)
+    node(d, "db", 680, 286, "dynamodb", "DynamoDB: metadata", size=36, w=150)
+    d.edge("u", "b1", "upload"); d.edge("b1", "fn", "S3 event\n(trigger)"); d.edge("fn", "b2", "push"); d.edge("fn", "db", "push")
+    d.text("tht", 760, 290, 170, 66, "image name, image\nsize, creation date,\netc.", size=10, align="left")
+    d.group("cr", 20, 378, 920, 166, "Example: serverless CRON job", "aws-appint", aws=True, icon="eventbridge", size=12)
+    node(d, "eb", 120, 420, "eventbridge-scheduler", "EventBridge (CloudWatch Events)\nrule / Scheduler: every 1 hour", size=48, w=230)
+    node(d, "cf", 520, 420, "lambda-fn", "Lambda function\nperforms a task", size=48, w=150)
+    d.edge("eb", "cf", "trigger")
+    d.text("crt", 680, 410, 250, 120, "No EC2 instance waiting all day\nto run a cron script: pay only\nfor the runs. Docs: EventBridge\nScheduler (cron / rate, time zones,\none-time schedules) is the newer\nway; rules still work.", size=10, align="left", valign="top")
+    return d
+
+
+def sls_limits_pricing():
+    d = Diagram("sls-03-lambda-limits-pricing", 960, 610, "Lambda limits (per Region) and pricing")
+    d.group("ex", 20, 46, 450, 290, "Execution limits", "aws-compute", aws=True, icon="lambda", size=12)
+    rows = [("Memory", "128 MB - 10,240 MB (1 MB steps)"), ("Max timeout", "course 900 s · docs 1,800 s (30 min)"), ("Environment variables", "4 KB total"),
+            ("/tmp (ephemeral) disk", "512 MB - 10,240 MB"), ("Concurrent executions", "1,000 per Region (raise to 10,000s)"), ("Payload (docs)", "6 MB sync · 1 MB async")]
+    for i, (k, v) in enumerate(rows):
+        d.box(f"ek{i}", 34, 80 + i * 40, 170, 34, k, "aws-compute", size=10, bold_first=False, auto_icon=False)
+        d.box(f"ev{i}", 208, 80 + i * 40, 248, 34, v, "card", size=10, bold_first=False, auto_icon=False)
+        square(d, f"ek{i}", f"ev{i}")
+    d.group("dp", 490, 46, 450, 290, "Deployment limits", "aws-compute", aws=True, icon="lambda", size=12)
+    rows = [("Zipped package", "50 MB (direct upload)"), ("Unzipped code + layers", "250 MB"), ("Container image (docs)", "10 GB uncompressed"),
+            ("Layers (docs)", "5 per function"), ("/tmp at startup", "load other files into /tmp"), ("Env variables", "4 KB")]
+    for i, (k, v) in enumerate(rows):
+        d.box(f"dk{i}", 504, 80 + i * 40, 170, 34, k, "aws-compute", size=10, bold_first=False, auto_icon=False)
+        d.box(f"dv{i}", 678, 80 + i * 40, 248, 34, v, "card", size=10, bold_first=False, auto_icon=False)
+        square(d, f"dk{i}", f"dv{i}")
+    d.group("pr", 20, 352, 920, 160, "Pricing (x86, first tier)", "aws-gen", aws=True, size=12)
+    d.box("pc", 34, 384, 440, 116, "Pay per CALLS\n• first 1,000,000 requests per month free\n• then $0.20 per 1 million requests\n  ($0.0000002 per request)", "card", size=10, align="left", icon="lambda-fn", icon_size=30)
+    d.box("pd", 486, 384, 440, 116, "Pay per DURATION (1 ms increments) × memory\n• 400,000 GB-seconds per month free\n  = 400,000 s at 1 GB · 3,200,000 s at 128 MB\n• then $0.0000166667 per GB-second\n  → $1.00 buys ~60,000 GB-s (slide says 600,000: wrong)", "card", size=10, align="left")
+    d.box("tip", 20, 526, 920, 68, "Exam\n• Job longer than 15 min (exam) / 30 min (docs), or > 10 GB RAM → not Lambda (ECS / Fargate / EC2 / Batch).  • Big dependencies → layers or a container image.\n"
+          "• \"Very cheap, pay only when it runs\" → Lambda. Usually cheaper than an always-on EC2 for spiky or low traffic.", "exam", size=10, align="left")
+    return d
+
+
+def sls_concurrency():
+    d = Diagram("sls-04-lambda-concurrency", 960, 700, "Lambda concurrency: limit, throttling, reserved vs provisioned")
+    d.group("lim", 20, 46, 920, 186, "Account concurrency (default 1,000 per Region) shared by ALL functions", "aws-compute", aws=True, icon="lambda", size=12)
+    node(d, "u1", 50, 90, "users", "Many users", size=40, w=90)
+    node(d, "alb", 190, 90, "alb", "ALB", size=40, w=80)
+    node(d, "fa", 330, 90, "lambda-fn", "Function A\nuses all 1,000", size=40, w=110)
+    node(d, "u2", 50, 170, "user", "Few users", size=30, w=90)
+    node(d, "api", 190, 166, "api-gateway", "API Gateway", size=34, w=90)
+    node(d, "fb", 333, 166, "lambda-fn", "Function B\nTHROTTLE!", size=34, w=110)
+    d.edge("u1", "alb"); d.edge("alb", "fa"); d.edge("u2", "api"); d.edge("api", "fb")
+    d.text("limt", 470, 76, 460, 146, "Concurrency issue: if you don't reserve (= limit) concurrency,\none busy function can use ALL the account's concurrency and\nyour other applications (other functions, SDK / CLI calls) get\nthrottled. Fix: reserved concurrency on the busy function (caps\nit) and on critical functions (guarantees them a share).\nDocs: each function also scales by at most 1,000 environments\nevery 10 seconds; higher account limit → Service Quotas / support.", size=10, align="left", valign="top")
+    d.group("thr", 20, 242, 450, 210, "Throttle behaviour (over the limit)", "aws-security", aws=True, size=12)
+    d.box("sy", 34, 274, 422, 60, "SYNCHRONOUS (API Gateway, ALB, SDK RequestResponse)\n→ error 429 TooManyRequestsException (\"ThrottleError\")\n   the caller must retry", "card", size=10, align="left")
+    d.box("as", 34, 342, 422, 100, "ASYNCHRONOUS (S3, SNS, EventBridge...)\n→ Lambda puts the event back in its internal queue and retries\n   for up to 6 hours, backoff 1 s → max 5 min (429 and 5xx)\n→ then DLQ (SQS/SNS) or an on-failure destination\n   (docs prefer destinations: SQS, SNS, Lambda, EventBridge, S3)", "card", size=10, align="left")
+    d.group("rp", 490, 242, 450, 210, "Reserved vs provisioned concurrency", "aws-compute", aws=True, icon="lambda", size=12)
+    d.box("rs", 504, 274, 422, 80, "RESERVED: max instances for ONE function (= limit AND\nguarantee). Taken from the pool, other functions can't\nuse it. No extra charge. 0 = function never runs.\nLambda keeps 100 unreserved for functions without one.", "card", size=10, align="left")
+    d.box("pv", 504, 362, 422, 80, "PROVISIONED: environments INITIALIZED in advance\n(no cold starts). Counts against reserved / account\nconcurrency. Extra charge. Manage with Application\nAuto Scaling (schedule or target utilization).", "aws-compute", size=10, align="left")
+    d.group("cs", 20, 468, 920, 140, "Cold start vs provisioned concurrency", "aws-gen", aws=True, size=12)
+    d.box("c1", 34, 500, 290, 96, "Cold start\nnew environment → download code,\nstart runtime, run code OUTSIDE the\nhandler (INIT, max 10 s). Big init\n(code, deps, SDK) = slower 1st request", "card", size=10, align="left")
+    d.box("c2", 334, 500, 290, 96, "Warm invoke\nenvironment reused: only the\nhandler runs. Docs: cold starts are\n< 1% of invocations, 100 ms to > 1 s.\nInit time is billed.", "card", size=10, align="left")
+    d.box("c3", 634, 500, 292, 96, "Provisioned concurrency\nconcurrency allocated BEFORE the\nfunction is invoked → the cold start\nnever happens, low latency for all.\nVPC cold starts were cut in 2019.", "aws-compute", size=10, align="left")
+    d.box("tip", 20, 622, 920, 64, "Exam\n• \"Limit a function so it can't starve others / protect a downstream DB\" → RESERVED concurrency.  • \"Remove cold starts, predictable low latency\" → PROVISIONED.\n"
+          "• \"Java / Python / .NET slow start, no extra cost (Java)\" → SnapStart.  • Async event failed after retries → DLQ or on-failure destination.", "exam", size=10, align="left")
+    return d
+
+
+def sls_snapstart():
+    d = Diagram("sls-05-lambda-snapstart", 960, 470, "Lambda SnapStart: start from a snapshot of an initialized function")
+    for gid, x, title, col, steps in [("off", 20, "SnapStart disabled", "aws-gen", ["Invoke", "Init\n(every cold\nstart)", "Invoke\n(handler)", "Shutdown"]),
+                                      ("on", 490, "SnapStart enabled", "aws-compute", ["Invoke", "Restore from\nsnapshot (pre-\ninitialized)", "Invoke\n(handler)", "Shutdown"])]:
+        d.group(gid, x, 46, 450, 190, title, col, aws=True, icon="lambda", size=12)
+        for i, s in enumerate(steps):
+            d.box(f"{gid}{i}", x + 14 + i * 108, 100, 100, 70, s, "aws-compute" if (gid == "on" and i == 1) else "card", size=10, bold_first=False, auto_icon=False)
+            if i:
+                d.edge(f"{gid}{i-1}", f"{gid}{i}")
+        d.text(f"{gid}t", x + 14, 180, 420, 50, "Lambda invocation lifecycle phases: Init → Invoke → Shutdown" if gid == "off" else "Init ran ONCE, when the version was published", size=10, italic=True)
+    d.box("how", 20, 252, 450, 140, "How it works (when you publish a new version)\n1. Lambda initializes your function\n2. Takes a snapshot of the memory and disk state\n   of the initialized function (Firecracker microVM)\n3. Snapshot is cached (encrypted) for low-latency access\n4. Invokes RESUME from the snapshot: no init from scratch", "card", size=10, align="left")
+    d.box("doc", 490, 252, 450, 140, "Docs (Nov 2026)\n• Runtimes: Java 11+, Python 3.12+, .NET 8+ (not Node, Ruby, OS-only)\n• Java: no extra cost. Python / .NET: pay for snapshot caching\n  (per version, min 3 h) and each restore\n• Published versions / aliases only, not $LATEST\n• Not with provisioned concurrency, EFS, S3 Files, /tmp > 512 MB", "exam", size=10, align="left")
+    d.box("tip", 20, 406, 920, 48, "Course: \"up to 10x faster at no extra cost for Java, Python & .NET\". Docs: startup \"from several seconds to as low as sub-second\"; the no-cost part is Java only.\n"
+          "Caveat: anything unique made during init (IDs, secrets, random seeds, network connections) is shared by every restored copy, so create it in the handler.", "aws-gen", size=10, align="left", bold_first=False)
+    return d
+
+
+def sls_edge():
+    d = Diagram("sls-06-cloudfront-functions-lambda-edge", 960, 772, "Customization at the edge: CloudFront Functions vs Lambda@Edge")
+    d.group("flow", 20, 46, 920, 190, "Where each one can run (the four CloudFront triggers)", "aws-gen", aws=True, icon="cloudfront", size=12)
+    node(d, "cl", 50, 110, "client", "Client (viewer)", size=44, w=110)
+    node(d, "cf", 410, 110, "cloudfront", "CloudFront\n(edge location)", size=48, w=140)
+    node(d, "or", 800, 110, "server", "Origin\n(S3, ALB, HTTP)", size=44, w=130)
+    d.edge("cl", "cf", "viewer request", points=[(250, 120)]); d.edge("cf", "cl", "viewer response", points=[(250, 150)])
+    d.edge("cf", "or", "origin request", points=[(680, 120)]); d.edge("or", "cf", "origin response", points=[(680, 150)])
+    d.text("ft", 34, 176, 900, 56, "CloudFront Functions: VIEWER request / response only.  Lambda@Edge: all FOUR (viewer + origin request / response).\n"
+           "Viewer request = after CloudFront receives it · Origin request = before forwarding to the origin\nOrigin response = after the origin answers · Viewer response = before CloudFront replies to the viewer", size=10, align="left")
+    hdr = ["", "CloudFront Functions", "Lambda@Edge"]
+    rows = [("Runtime", "JavaScript (ECMAScript 5.1; runtime 2.0)", "Node.js, Python"),
+            ("Scale", "millions of requests / second", "10,000 requests / second per Region"),
+            ("Triggers", "viewer request / response", "viewer + origin request / response"),
+            ("Max execution time", "sub-ms (compute utilization 0-100)", "docs: up to 30 s, all 4 events (slide: 5-10 s)"),
+            ("Max memory", "2 MB", "viewer 128 MB · origin up to 10,240 MB"),
+            ("Package size", "10 KB", "docs: 50 MB (slide: 1 MB - 50 MB)"),
+            ("Network / file system", "1 call to own origin (docs) / no", "yes / yes"),
+            ("Request body", "no", "yes (if \"include body\")"),
+            ("Where you author it", "in CloudFront (native feature)", "Lambda in us-east-1, numbered version"),
+            ("Pricing", "$0.10 / 1M; 2M free per month", "$0.60 / 1M + duration; no free tier")]
+    for j, h in enumerate(hdr):
+        d.box(f"h{j}", 20 + [0, 200, 570][j], 252, [196, 366, 350][j], 30, h, "aws-gen" if j else "none", size=11, bold=True, auto_icon=False)
+        square(d, f"h{j}")
+    for i, r in enumerate(rows):
+        for j, t in enumerate(r):
+            d.box(f"r{i}{j}", 20 + [0, 200, 570][j], 286 + i * 30, [196, 366, 350][j], 28, t, "aws-compute" if j == 0 else "card", size=10, bold_first=False, auto_icon=False)
+            square(d, f"r{i}{j}")
+    d.box("uc1", 20, 594, 450, 100, "CloudFront Functions use cases\n• Cache key normalization (headers, cookies, query strings, URL)\n• Header manipulation (insert / modify / delete)\n• URL rewrites or redirects\n• Request authN / authZ: create + validate tokens (JWT)", "card", size=10, align="left", icon="cloudfront-functions", icon_size=28)
+    d.box("uc2", 490, 594, 450, 100, "Lambda@Edge use cases\n• Longer execution time (several ms) · adjustable CPU / memory\n• Code depends on 3rd-party libraries (e.g. AWS SDK)\n• Network access to external services for processing\n• File system access or access to the HTTP request BODY", "card", size=10, align="left", icon="lambda-fn", icon_size=28)
+    d.box("tip", 20, 708, 920, 48, "Exam: \"rewrite URL / add header / validate JWT at huge scale, cheapest\" → CloudFront Functions.  \"Call another AWS service / read body / > 1 ms\" → Lambda@Edge.\n1/6 = request fee only ($0.10 vs $0.60 per 1M); Lambda@Edge also bills duration. Lambda@Edge: no VPC, env vars, layers, container images or arm64.", "exam", size=10, align="left", bold_first=False)
+    return d
+
+
+def sls_vpc_rds():
+    d = Diagram("sls-07-lambda-vpc-rds-proxy", 960, 672, "Lambda networking: default (AWS-owned VPC), in your VPC, and with RDS Proxy")
+    d.group("df", 20, 46, 450, 250, "Lambda by default", "aws-gen", aws=True, size=12)
+    d.group("awsv", 34, 78, 180, 120, "AWS-owned VPC", "white", aws=True, size=10)
+    node(d, "lf", 100, 110, "lambda-fn", "Lambda", size=40, w=80)
+    node(d, "www", 340, 82, "internet", "Public www", size=34, w=100)
+    node(d, "ddb", 340, 148, "dynamodb", "DynamoDB", size=34, w=100)
+    d.group("myv", 254, 202, 200, 80, "Your VPC, private subnet", "white", aws=True, icon="vpc", size=10)
+    node(d, "rds", 330, 226, "rds", "Private RDS", size=30, w=90)
+    d.edge("lf", "www", "works"); d.edge("lf", "ddb", "works"); d.edge("lf", "rds", "NOT working", dashed=True)
+    d.text("dft", 34, 206, 214, 84, "Launched OUTSIDE your VPC,\nso it can't reach RDS,\nElastiCache, internal ELB...\nIt does have internet.", size=10, align="left", valign="top")
+    d.group("in", 490, 46, 450, 250, "Lambda in your VPC", "aws-compute", aws=True, icon="vpc", size=12)
+    d.group("ps", 506, 80, 418, 120, "Private subnet", "white", aws=True, icon="private-subnet", size=10)
+    d.box("sg1", 520, 112, 180, 74, "Lambda security group", "aws-security", size=9, valign="top", auto_icon=False)
+    node(d, "lv", 584, 136, "lambda-fn", "", size=34)
+    node(d, "eni", 730, 120, "eni", "ENI (Hyperplane)", size=34, w=110)
+    d.box("sg2", 830, 112, 86, 74, "RDS SG", "aws-security", size=9, valign="top", auto_icon=False)
+    node(d, "rd", 856, 136, "rds", "", size=34)
+    d.edge("lv", "eni"); d.edge("eni", "rd")
+    d.text("int", 504, 206, 430, 86, "• You define the VPC ID, subnets and security groups\n• Lambda creates an ENI in your subnets (when you configure\n  it; shared, reclaimed after 14 idle days) · role needs\n  AWSLambdaVPCAccessExecutionRole · internet → NAT gateway\n  (a public subnet gives NO public IP)", size=10, align="left", valign="top")
+    d.group("px", 20, 312, 920, 240, "Lambda with RDS Proxy", "aws-security", aws=True, icon="rds-proxy", size=12)
+    d.group("pv", 34, 344, 520, 196, "Your VPC, private subnets", "white", aws=True, icon="vpc", size=10)
+    for i in range(3):
+        node(d, f"f{i}", 60, 374 + i * 52, "lambda-fn", "", size=34)
+    d.text("fs", 100, 420, 80, 40, "many\nfunctions", size=10)
+    node(d, "prx", 250, 412, "rds-proxy", "RDS Proxy\n(connection pool)", size=48, w=140)
+    node(d, "db", 450, 412, "rds", "RDS / Aurora\nDB instance", size=48, w=110)
+    for i in range(3):
+        d.edge(f"f{i}", "prx")
+    d.edge("prx", "db", "few pooled\nconnections")
+    d.text("pxt", 570, 344, 360, 196, "Problem: functions opening DB connections directly\nopen TOO MANY under high load.\n• Scalability: pools and shares DB connections\n• Availability: failover time cut by up to 66%\n  (course), connections preserved\n• Security: enforces IAM auth, stores credentials\n  in Secrets Manager\n• The function MUST be in your VPC: RDS Proxy is\n  never publicly accessible", size=10, align="left", valign="top")
+    d.box("tip", 20, 566, 920, 92, "Exam\n• \"Lambda can't reach RDS / ElastiCache\" → put the function in the VPC (subnets + SG).\n"
+          "• \"Lambda in VPC can't reach the internet / AWS API\" → NAT gateway or VPC endpoint.\n"
+          "• \"Too many connections from Lambda\" / \"DB failover faster\" → RDS Proxy.", "exam", size=10, align="left")
+    return d
+
+
+def sls_rds_events():
+    d = Diagram("sls-08-rds-invoke-lambda-events", 960, 520, "RDS and Lambda: invoke Lambda from the database vs RDS event notifications")
+    d.group("inv", 20, 46, 450, 330, "Invoking Lambda from RDS & Aurora (DATA events)", "aws-compute", aws=True, icon="rds", size=12)
+    node(d, "u", 50, 90, "user", "User registers", size=36, w=100)
+    node(d, "db", 200, 86, "rds", "RDS DB instance\n(INSERT)", size=44, w=120)
+    node(d, "fn", 360, 86, "lambda-fn", "Lambda\nfunction", size=44, w=100)
+    node(d, "ses", 360, 186, "email-notification", "Amazon SES:\nsend email", size=36, w=110)
+    d.edge("u", "db"); d.edge("db", "fn", "invoke"); d.edge("fn", "ses")
+    d.text("it", 34, 246, 430, 124, "• Invoke Lambda from INSIDE the DB: process data events\n• Course: RDS for PostgreSQL and Aurora MySQL\n  (docs: Aurora PostgreSQL 11.9+ too)\n• DB needs OUTBOUND network to Lambda: public IP,\n  NAT gateway or VPC endpoint\n• Permissions: IAM role on the DB + Lambda resource policy", size=10, align="left", valign="top")
+    d.group("ev", 490, 46, 450, 330, "RDS event notifications (about the INSTANCE)", "aws-appint", aws=True, icon="sns", size=12)
+    node(d, "rd", 530, 86, "rds", "RDS DB instance", size=40, w=110)
+    node(d, "sn", 680, 86, "sns", "SNS", size=40, w=70)
+    node(d, "eb", 830, 86, "eventbridge", "EventBridge", size=40, w=100)
+    d.edge("rd", "sn"); d.edge("rd", "eb", points=[(700, 74)])
+    node(d, "q", 650, 180, "sqs-queue", "SQS", size=30, w=60)
+    node(d, "l1", 720, 180, "lambda-fn", "Lambda", size=30, w=60)
+    node(d, "l2", 850, 180, "lambda-fn", "Lambda ...", size=30, w=60)
+    d.edge("sn", "q"); d.edge("sn", "l1"); d.edge("eb", "l2")
+    d.text("et", 504, 246, 430, 124, "• Tells you about the DB instance itself (created, stopped,\n  started, ...): NO information about the data\n• Categories: DB instance, DB snapshot, parameter group,\n  security group, RDS Proxy, custom engine version (+ docs:\n  DB cluster, cluster snapshot, blue/green deployment)\n• Near real-time (up to 5 minutes) → SNS or EventBridge", size=10, align="left", valign="top")
+    d.box("tip", 20, 392, 920, 112, "Exam\n• \"Run code when a ROW is inserted in RDS PostgreSQL / Aurora MySQL\" → invoke Lambda from the DB (native function / aws_lambda extension).\n"
+          "• \"Be told when the DB fails over / a snapshot finishes / it is stopped\" → RDS event notifications (SNS or EventBridge).\n"
+          "• Event notifications never contain your data. For row-level changes from DynamoDB use DynamoDB Streams; for RDS use CDC (e.g. DMS)\n"
+          "  or the in-database Lambda call.", "exam", size=10, align="left")
+    return d
+
+
+def sls_dynamodb():
+    d = Diagram("sls-09-dynamodb-basics-capacity", 960, 690, "Amazon DynamoDB: tables, items, primary key, capacity modes")
+    d.group("ov", 20, 46, 450, 250, "Amazon DynamoDB", "aws-storage", aws=True, icon="dynamodb", size=12)
+    d.text("ovt", 34, 78, 430, 214, "• Fully managed, highly available, replicated across multiple AZs\n• NoSQL (not relational) WITH transaction support\n• Scales to massive workloads, distributed database:\n  millions of requests/s, trillions of rows, 100s of TB\n• Fast and consistent: single-digit millisecond\n• IAM for security, authorization and administration\n• Low cost, auto-scaling; no maintenance or patching,\n  always available\n• Table classes: Standard (default) and Standard-IA\n  (when storage is the dominant cost)", size=10, align="left", valign="top")
+    d.group("tb", 490, 46, 450, 250, "Basics: table → items (rows) → attributes", "aws-storage", aws=True, icon="dynamodb", size=12)
+    hdr = [("User_ID", "aws-storage"), ("Game_ID", "aws-storage"), ("Score", "card"), ("Result", "card")]
+    for j, (h, c) in enumerate(hdr):
+        d.box(f"th{j}", 504 + j * 106, 108, 102, 30, h, c, size=10, bold=True, auto_icon=False)
+        square(d, f"th{j}")
+    d.text("pk", 504, 80, 208, 24, "Primary key: partition + sort key", size=9, italic=True)
+    d.text("at", 716, 80, 208, 24, "Attributes (any, added over time)", size=9, italic=True)
+    for i, r in enumerate([("7791a3d6-…", "4421", "92", "Win"), ("873e0634-…", "1894", "14", "Lose"), ("873e0634-…", "4521", "77", "Win")]):
+        for j, t in enumerate(r):
+            d.box(f"tc{i}{j}", 504 + j * 106, 140 + i * 30, 102, 28, t, "card", size=10, bold_first=False, auto_icon=False)
+            square(d, f"tc{i}{j}")
+    d.text("tbt", 504, 236, 430, 56, "• Primary key decided at creation · infinite items · item max 400 KB\n• Types: scalar (String, Number, Binary, Boolean, Null), document\n  (List, Map), set (String / Number / Binary Set) → evolve schemas fast", size=10, align="left", valign="top")
+    d.group("pm", 20, 312, 450, 230, "Provisioned mode", "aws-gen", aws=True, icon="dynamodb", size=12)
+    d.text("pmt", 34, 344, 430, 194, "• You specify reads / writes per second\n• Plan capacity beforehand\n• Pay for provisioned RCU & WCU (even if unused)\n• Optional auto scaling of RCU / WCU (target ~70%)\n• 1 RCU = 1 strongly consistent (or 2 eventually\n  consistent) reads/s of up to 4 KB\n• 1 WCU = 1 write/s of up to 1 KB\n• Course: the DEFAULT mode. Docs now: on-demand is", size=10, align="left", valign="top")
+    d.text("pmt2", 34, 506, 430, 30, "  the default (console) and recommended mode", size=10, align="left", valign="top")
+    d.group("od", 490, 312, 450, 230, "On-demand mode", "aws-storage", aws=True, icon="dynamodb", size=12)
+    d.text("odt", 504, 344, 430, 194, "• Reads / writes scale up and down automatically\n• No capacity planning\n• Pay for what you use (per request): more expensive\n  per request if traffic is steady\n• Great for unpredictable workloads, steep sudden spikes\n• Docs: DEFAULT and RECOMMENDED for most workloads;\n  instantly handles up to 2x the previous peak; optional\n  maximum throughput cap per table\n• Switch provisioned → on-demand up to 4 times per 24 h", size=10, align="left", valign="top")
+    d.box("tip", 20, 556, 920, 118, "Exam\n• \"Serverless NoSQL, key-value, single-digit ms, scales without servers\" → DynamoDB.  \"Joins / complex SQL\" → RDS / Aurora, not DynamoDB.\n"
+          "• \"Unpredictable / spiky / new app, no planning\" → on-demand.  \"Steady, predictable traffic, lowest cost\" → provisioned + auto scaling.\n"
+          "• \"Item bigger than 400 KB\" → store the object in S3, keep the S3 key in DynamoDB.\n"
+          "• \"Schema changes often / sessions / gaming leaderboards / IoT\" → DynamoDB.  Storage-heavy, rarely read table → Standard-IA table class.", "exam", size=10, align="left")
+    return d
+
+
+def sls_dax():
+    d = Diagram("sls-10-dax-vs-elasticache", 960, 520, "DynamoDB Accelerator (DAX) vs ElastiCache")
+    d.group("dx", 20, 46, 450, 300, "DAX: in-memory cache in front of DynamoDB", "aws-storage", aws=True, icon="dynamodb", size=12)
+    node(d, "app", 60, 90, "generic-app", "Application\n(DAX client)", size=40, w=110)
+    d.group("cl", 190, 80, 260, 80, "DAX cluster (in your VPC)", "white", aws=True, size=10)
+    for i in range(3):
+        d.icon(f"n{i}", 210 + i * 76, 110, "dax", 34)
+    node(d, "ddb", 290, 200, "dynamodb", "DynamoDB tables", size=40, w=120)
+    d.edge("app", "cl"); d.edge("cl", "ddb")
+    d.text("dxt", 34, 262, 430, 80, "• Fully managed, highly available, seamless cache for DynamoDB\n• Solves READ congestion · MICROSECOND latency for cached data\n• No app logic change: compatible with DynamoDB APIs\n• Item cache TTL 5 minutes by default", size=10, align="left", valign="top")
+    d.group("ec", 490, 46, 450, 300, "DAX vs ElastiCache: use both", "aws-appint", aws=True, icon="elasticache", size=12)
+    node(d, "app2", 530, 150, "generic-app", "Application", size=40, w=100)
+    node(d, "dax2", 740, 90, "dax", "DAX: individual objects cache,\nquery & scan cache", size=40, w=210)
+    node(d, "ec2", 740, 200, "elasticache", "ElastiCache: store aggregation\nresults (computed by the app)", size=40, w=210)
+    d.edge("app2", "dax2"); d.edge("app2", "ec2")
+    d.text("ect", 504, 262, 430, 80, "• DAX: DynamoDB-only, transparent (same API), caches items\n  and query/scan results\n• ElastiCache (Redis / Valkey / Memcached): any data, your code\n  decides what to cache (e.g. results of heavy computation)", size=10, align="left", valign="top")
+    d.box("doc", 20, 360, 920, 144, "Docs (not in your notes)\n• DAX serves EVENTUALLY consistent reads from the cache; strongly consistent reads pass through to DynamoDB and are NOT cached.\n"
+          "• Write-through: writes go to DynamoDB first, then DAX. • Up to 11 nodes per cluster (1 primary + 10 read replicas); production: at least 3 nodes across AZs.\n"
+          "Exam\n• \"DynamoDB read-heavy, hot keys, ProvisionedThroughputExceeded on reads, need microseconds, no code change\" → DAX.\n"
+          "• \"Cache computed / aggregated results, or data from many sources\" → ElastiCache.  • DAX does not help write-heavy tables.", "exam", size=10, align="left")
+    return d
+
+
+def sls_streams_global():
+    d = Diagram("sls-11-dynamodb-streams-global-ttl", 960, 790, "DynamoDB Streams, Kinesis Data Streams, Global Tables and TTL")
+    d.group("st", 20, 46, 920, 260, "Stream processing: ordered stream of item-level changes (create / update / delete)", "aws-storage", aws=True, icon="dynamodb", size=12)
+    node(d, "app", 40, 120, "generic-app", "Application", size=40, w=90)
+    node(d, "tb", 150, 120, "dynamodb", "DDB table", size=40, w=90)
+    node(d, "ds", 300, 90, "dynamodb", "DynamoDB Streams\n(24 h)", size=36, w=130)
+    node(d, "kd", 300, 190, "kinesis-data-streams", "Kinesis Data Streams\n(up to 1 year)", size=36, w=140)
+    d.edge("app", "tb", "write"); d.edge("tb", "ds"); d.edge("tb", "kd")
+    node(d, "lam", 490, 70, "lambda-fn", "Lambda", size=32, w=80)
+    node(d, "kcl", 490, 140, "generic-app", "KCL adapter", size=32, w=80)
+    node(d, "kdf", 490, 210, "firehose", "Data Firehose", size=32, w=90)
+    d.edge("ds", "lam"); d.edge("ds", "kcl"); d.edge("kd", "kdf")
+    for i, (ic, lab) in enumerate([("sns", "SNS: messaging,\nnotifications"), ("dynamodb", "derived table:\nfilter, transform"), ("redshift", "Redshift: analytics"), ("s3", "S3: archiving"), ("opensearch", "OpenSearch: indexing")]):
+        row(d, f"o{i}", 620, 62 + i * 46, 160, ic, lab, h=42, isize=28, size=9)
+    d.edge("lam", "o0"); d.edge("kcl", "o1"); d.edge("kdf", "o2"); d.edge("kdf", "o3"); d.edge("kdf", "o4")
+    d.text("stt", 790, 62, 146, 236, "Use cases: react\nin real time\n(welcome email),\nreal-time usage\nanalytics, insert into\nderivative tables,\ncross-Region\nreplication, invoke\nLambda on changes", size=9, align="left", valign="top")
+    d.box("c1", 20, 320, 450, 100, "DynamoDB Streams\n• 24 hours retention · ordered per item, each record once\n• Limited number of consumers (docs: ≤ 2 readers per shard)\n• Process with Lambda triggers or the DynamoDB Streams\n  Kinesis adapter (KCL)", "card", size=10, align="left", icon="dynamodb", icon_size=28)
+    d.box("c2", 490, 320, 450, 100, "Kinesis Data Streams (newer)\n• Up to 1 year retention · high number of consumers\n• Process with Lambda, Managed Service for Apache Flink (ex\n  Kinesis Data Analytics), Data Firehose, Glue Streaming ETL\n• Docs: records may arrive out of order or twice", "card", size=10, align="left", icon="kinesis-data-streams", icon_size=28)
+    d.group("gt", 20, 436, 450, 230, "Global Tables", "aws-storage", aws=True, icon="dynamodb", size=12)
+    d.group("r1", 36, 470, 150, 90, "us-east-1", "white", aws=True, icon="region", size=10)
+    node(d, "t1", 90, 494, "dynamodb", "Table", size=34, w=80)
+    d.group("r2", 304, 470, 150, 90, "ap-southeast-2", "white", aws=True, icon="region", size=10)
+    node(d, "t2", 358, 494, "dynamodb", "Table", size=34, w=80)
+    d.edge("t1", "t2", "two-way\nreplication", both=True)
+    d.text("gtt", 34, 566, 430, 96, "• Low latency in multiple Regions · ACTIVE-ACTIVE\n• Apps READ and WRITE in any Region\n• Course: must enable Streams first. Docs: Streams are on\n  automatically (MREC); last writer wins, ~1 s; or MRSC\n  (strong consistency, exactly 3 Regions)", size=10, align="left", valign="top")
+    d.group("ttl", 490, 436, 450, 230, "Time To Live (TTL)", "aws-storage", aws=True, icon="dynamodb", size=12)
+    for j, h in enumerate(["User_ID", "Session_ID", "ExpTime (TTL)"]):
+        d.box(f"lh{j}", 504 + j * 142, 470, 138, 26, h, "aws-storage" if j == 2 else "card", size=10, bold=True, auto_icon=False)
+        square(d, f"lh{j}")
+    for i, r in enumerate([("7791a3d6-…", "74686572652", "1631188571 expired"), ("873e0634-…", "6e6f7468696", "1631274971 now")]):
+        for j, t in enumerate(r):
+            d.box(f"lc{i}{j}", 504 + j * 142, 498 + i * 26, 138, 24, t, "card", size=9, bold_first=False, auto_icon=False)
+            square(d, f"lc{i}{j}")
+    d.text("ttlt", 504, 556, 430, 106, "• Automatically deletes items after an expiry timestamp\n  (Number attribute, Unix epoch SECONDS)\n• Use: keep only current items, regulatory obligations, sessions\n• Docs: deleted within a FEW DAYS (still readable until then:\n  filter them out); no WCU used; shown in Streams as service deletes", size=10, align="left", valign="top")
+    d.box("tip", 20, 680, 920, 94, "Exam\n• \"React to every insert/update in DynamoDB (send email, update another table)\" → DynamoDB Streams + Lambda.\n"
+          "• \"Retention > 24 h, many consumers\" → Kinesis Data Streams.\n"
+          "• \"Multi-Region, active-active, low-latency reads AND writes\" → Global Tables.  \"Expire sessions / old data automatically, free\" → TTL.", "exam", size=10, align="left")
+    return d
+
+
+def sls_backup_s3():
+    d = Diagram("sls-12-dynamodb-backup-s3", 960, 590, "DynamoDB backups for disaster recovery and S3 integration")
+    d.group("pi", 20, 46, 450, 210, "Continuous backups: point-in-time recovery (PITR)", "aws-storage", aws=True, icon="dynamodb", size=12)
+    d.text("pit", 34, 78, 430, 174, "• Optional; covers the last 35 days\n• Restore to ANY time in the window (per-second granularity)\n• The recovery process creates a NEW table\n• Docs: recovery period now configurable 1-35 days\n  (default 35); cross-Region restore supported", size=10, align="left", valign="top")
+    d.group("ob", 490, 46, 450, 210, "On-demand backups", "aws-storage", aws=True, icon="dynamodb", size=12)
+    d.text("obt", 504, 78, 430, 174, "• Full backups kept for long-term retention, until you\n  explicitly delete them\n• Don't affect performance or latency\n• Can be configured and managed in AWS Backup\n  (enables cross-Region copy, course)\n• The recovery process creates a NEW table", size=10, align="left", valign="top")
+    d.group("ex", 20, 272, 450, 200, "Export to S3 (PITR must be enabled)", "aws-storage", aws=True, icon="s3", size=12)
+    node(d, "e1", 50, 304, "dynamodb", "DynamoDB", size=36, w=90)
+    node(d, "e2", 200, 304, "s3-bucket", "S3", size=36, w=70)
+    node(d, "e3", 340, 304, "athena", "Athena (query)", size=36, w=100)
+    d.edge("e1", "e2", "export"); d.edge("e2", "e3", "query")
+    d.text("ext", 34, 370, 430, 98, "• Any point in time in the last 35 days · full or incremental (docs)\n• Doesn't use read capacity (RCU) · analyse data on S3\n• Keep snapshots for auditing · ETL on S3 before importing back\n• Formats: DynamoDB JSON or Amazon Ion", size=10, align="left", valign="top")
+    d.group("im", 490, 272, 450, 200, "Import from S3", "aws-storage", aws=True, icon="s3", size=12)
+    node(d, "i1", 540, 304, "s3-bucket", "S3 (.csv, .json, .ion)", size=36, w=140)
+    node(d, "i2", 820, 304, "dynamodb", "NEW table", size=36, w=100)
+    d.edge("i1", "i2", "import")
+    d.text("imt", 504, 370, 430, 98, "• CSV, DynamoDB JSON or Amazon Ion (docs: GZIP / ZSTD ok)\n• Doesn't consume write capacity · creates a NEW table\n• Import errors are logged in CloudWatch Logs\n  (docs: log group /aws-dynamodb/imports)", size=10, align="left", valign="top")
+    d.box("tip", 20, 486, 920, 88, "Exam\n• \"Undo an accidental delete / bad write from 2 hours ago\" → PITR restore (new table).\n"
+          "• \"Keep backups for years / copy to another Region or account\" → on-demand backups via AWS Backup.\n"
+          "• \"Analyse DynamoDB data with SQL without hurting the table\" → export to S3 + Athena.  \"Load a big CSV into a new table without WCU\" → import from S3.", "exam", size=10, align="left")
+    return d
+
+
+def sls_api_gateway():
+    d = Diagram("sls-13-api-gateway", 960, 760, "Amazon API Gateway: serverless REST / WebSocket front door")
+    d.group("ex", 20, 46, 920, 120, "Example: building a serverless API", "aws-appint", aws=True, icon="api-gateway", size=12)
+    node(d, "c", 80, 80, "client", "Client", size=40, w=90)
+    node(d, "ag", 320, 80, "api-gateway", "API Gateway", size=40, w=110)
+    node(d, "lf", 560, 80, "lambda-fn", "Lambda", size=40, w=90)
+    node(d, "db", 800, 80, "dynamodb", "DynamoDB", size=40, w=90)
+    d.edge("c", "ag", "REST API"); d.edge("ag", "lf", "proxy requests"); d.edge("lf", "db", "CRUD")
+    d.box("ft", 20, 180, 450, 170, "Features\n• Lambda + API Gateway: no infrastructure to manage\n• WebSocket protocol support\n• API versioning (v1, v2...), environments (dev, test, prod)\n• Security: authentication and authorization\n• API keys, request throttling (docs: 10,000 rps, burst 5,000)\n• Swagger / OpenAPI import · transform + validate requests\n• Generate SDK and API specs · cache responses (300 s default)", "card", size=10, align="left", icon="api-gateway", icon_size=28)
+    d.box("in", 490, 180, 450, 170, "Integrations (high level)\n• LAMBDA: invoke a function; easiest REST API backed by Lambda\n• HTTP: expose HTTP endpoints in the backend (on-premises API,\n  ALB...) to add rate limiting, caching, auth, API keys\n• AWS SERVICE: expose any AWS API (start a Step Functions\n  workflow, post to SQS) to add auth, public access, rate control\n• Example: client → API Gateway → Kinesis Data Streams\n  → Data Firehose → S3 (.json files)", "card", size=10, align="left")
+    d.group("ep", 20, 366, 920, 170, "Endpoint types", "aws-appint", aws=True, icon="api-gateway", size=12)
+    for i, (t, ic, b) in enumerate([("Edge-optimized (default, REST)", "cloudfront", "Global clients. Requests routed via\nCloudFront edge locations (better\nlatency). API still lives in ONE Region."),
+                                    ("Regional", "region", "Clients in the same Region. You can\nadd your own CloudFront (more\ncontrol over caching). HTTP APIs:\nRegional only."),
+                                    ("Private", "vpc-endpoints", "Only from your VPC through an\ninterface VPC endpoint (ENI).\nResource policy defines access.")]):
+        d.box(f"e{i}", 34 + i * 302, 398, 290, 128, f"{t}\n{b}", "card", size=10, align="left", icon=ic, icon_size=28)
+    d.group("sc", 20, 550, 920, 120, "Security", "aws-security", aws=True, icon="iam", size=12)
+    d.text("sct", 34, 582, 900, 84, "• User authentication: IAM roles (internal apps) · Cognito user pools (external users, e.g. mobile) · custom (Lambda) authorizer (your own logic)\n"
+           "• Custom domain name + HTTPS via ACM: edge-optimized → certificate in us-east-1; Regional → certificate in the API Gateway Region\n"
+           "• Route 53: CNAME or A-alias record to the API's domain.  REST-only (docs): API keys + usage plans, caching, resource policies, WAF, private endpoints", size=10, align="left", valign="top")
+    d.box("tip", 20, 684, 920, 60, "Exam\n• \"Serverless REST API\" → API Gateway + Lambda (+ DynamoDB).  \"Per-client throttling / API keys / caching / WAF\" → REST API, not HTTP API.\n"
+          "• Edge-optimized custom domain → ACM cert in us-east-1.  \"API only reachable from inside the VPC\" → private endpoint + interface VPC endpoint.", "exam", size=10, align="left")
+    return d
+
+
+def sls_stepfn_cognito():
+    d = Diagram("sls-14-step-functions-cognito", 960, 750, "AWS Step Functions and Amazon Cognito")
+    d.group("sf", 20, 46, 920, 230, "AWS Step Functions: serverless visual workflows", "aws-appint", aws=True, icon="step-functions", size=12)
+    steps = [("Start", "card"), ("Validate order\n(Lambda)", "aws-compute"), ("Choice:\nin stock?", "exam"), ("Charge card\n(Lambda)", "aws-compute"), ("Wait for human\napproval (token)", "aws-appint"), ("Ship\n(ECS / SQS)", "aws-compute")]
+    for i, (s, c) in enumerate(steps):
+        d.box(f"s{i}", 36 + i * 150, 84, 136, 52, s, c, size=10, bold_first=False, auto_icon=False)
+        if i:
+            d.edge(f"s{i-1}", f"s{i}")
+    d.text("sft", 34, 146, 450, 126, "• Orchestrate Lambda functions in a visual workflow\n• Features: sequence, parallel, conditions, timeouts,\n  error handling (retry / catch)\n• Integrates with EC2, ECS, on-premises servers, API Gateway,\n  SQS... (docs: 200+ services via SDK integrations)\n• Human approval possible · use cases: order fulfilment,\n  data processing, web applications, any workflow", size=10, align="left", valign="top")
+    d.text("sft2", 494, 146, 440, 126, "Docs (not in your notes)\n• STANDARD: up to 1 year, exactly-once, priced per state\n  transition (long-running, auditable)\n• EXPRESS: up to 5 minutes, at-least-once (async) / at-most-\n  once (sync), priced per execution + duration (high volume)\n• Patterns: request-response, run a job (.sync), wait for\n  callback with task token (human approval; Standard only)", size=10, align="left", valign="top")
+    d.group("cg", 20, 292, 920, 340, "Amazon Cognito (in course section 16, NOT in your notes)", "aws-security", aws=True, icon="cognito", size=12)
+    d.box("up", 36, 324, 436, 120, "Cognito USER POOLS (CUP): sign-in for app users\n• Serverless database of users for web & mobile apps\n• Username (or email) / password, password reset,\n  email & phone verification, MFA\n• Federated identities: Facebook, Google, SAML...\n• Issues JWTs; integrates with API Gateway and ALB", "card", size=10, align="left", icon="users", icon_size=28)
+    d.box("ip", 488, 324, 436, 120, "Cognito IDENTITY POOLS (federated identities)\n• Give users TEMPORARY AWS credentials (STS)\n• Sources: user pools, 3rd-party logins, SAML... (+ guests)\n• Access AWS directly (S3, DynamoDB) or via API Gateway\n• IAM policies defined in Cognito, customizable per user_id\n  (e.g. DynamoDB row-level security); default auth/guest roles", "card", size=10, align="left", icon="iam-role", icon_size=28)
+    node(d, "app", 60, 470, "mobile-client", "Web & mobile app", size=40, w=120)
+    node(d, "cup", 260, 470, "cognito", "User pool:\nlogin, get token (JWT)", size=40, w=150)
+    node(d, "api", 460, 470, "api-gateway", "API Gateway / ALB\nevaluates token", size=40, w=150)
+    node(d, "idp", 660, 470, "iam-role", "Identity pool:\nexchange token →\ntemp AWS credentials", size=40, w=160)
+    node(d, "tgt", 860, 470, "s3-bucket", "Private S3 /\nDynamoDB", size=40, w=110)
+    d.edge("app", "cup"); d.edge("cup", "api", "pass token"); d.edge("app", "idp", "token", points=[(80, 560), (620, 560), (620, 490)]); d.edge("idp", "tgt", "direct access")
+    d.text("cgt", 34, 580, 900, 48, "Cognito vs IAM: \"hundreds of users\", \"mobile users\", \"authenticate with SAML\" → Cognito. IAM users are for your staff and apps, not your customers.", size=10, align="left", valign="top")
+    d.box("tip", 20, 646, 920, 88, "Exam\n• \"Orchestrate several Lambdas with retries, branches, waits, human approval\" → Step Functions.\n"
+          "• \"Long-running (days) workflow\" → Standard.  \"High-volume, short\" → Express.\n"
+          "• \"Users sign in to a mobile app\" → Cognito user pool.  \"App users upload straight to their own S3 prefix\" → Cognito identity pool (temporary credentials).", "exam", size=10, align="left")
+    return d
+
+
+SERVERLESS = [sls_overview, sls_examples, sls_limits_pricing, sls_concurrency, sls_snapstart, sls_edge, sls_vpc_rds, sls_rds_events,
+              sls_dynamodb, sls_dax, sls_streams_global, sls_backup_s3, sls_api_gateway, sls_stepfn_cognito]
+
+
 ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_assume, mfa_password,
        security_tools, shared_responsibility,
        global_infra,
@@ -2290,7 +2666,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        ec2_ips, placement_groups, eni_hibernate,
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
-       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS
 
 if __name__ == "__main__":
     force = "--force" in sys.argv
