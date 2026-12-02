@@ -166,6 +166,13 @@ DRAWIO_AWS = {  # icon file name: (kind, mxgraph.aws4 name, fill colour); kind "
     "qldb": ("service", "quantum_ledger_database", DATABASE), "emr": ("service", "emr", ANALYTICS),
     "quicksight": ("service", "quicksight", ANALYTICS), "glue": ("service", "glue", ANALYTICS),
     "aws-backup": ("service", "backup", STORAGE),
+    # Data & analytics section (16-data-analytics.md), stencil names checked against the aws4 set 2 Dec 2026
+    "lake-formation": ("service", "lake_formation", ANALYTICS), "glue-databrew": ("service", "glue_databrew", ANALYTICS),
+    "glue-crawler": ("resource", "glue_crawlers", ANALYTICS), "glue-catalog": ("resource", "glue_data_catalog", ANALYTICS),
+    "athena-connectors": ("resource", "athena_data_source_connectors", ANALYTICS),
+    "opensearch-dashboards": ("resource", "opensearch_dashboards", ANALYTICS),
+    "data-lake": ("resource", "data_lake_resource_icon", ANALYTICS), "redshift-ra3": ("resource", "redshift_ra3", ANALYTICS),
+    "emr-engine": ("resource", "emr_engine", ANALYTICS),
 }
 
 
