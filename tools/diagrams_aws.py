@@ -3225,6 +3225,268 @@ ANALYTICS = [an_landscape, an_athena, an_redshift, an_opensearch, an_emr, an_qui
              an_flink_msk, an_kinesis_vs_msk, an_pipeline, an_which]
 
 
+# ---- 17 Machine Learning (17-machine-learning.md), checked against AWS docs 3 Dec 2026 ----
+
+def ml_landscape():
+    d = Diagram("ml-01-ml-landscape", 960, 600, "AWS Machine Learning services: pick by the INPUT you have and the OUTPUT you want")
+    cols = [
+        ("Images / video", "aws-ml", [("rekognition", "Rekognition\nobjects, faces, text,\nmoderation")]),
+        ("Speech / audio", "aws-ml", [("transcribe", "Transcribe\nspeech → text"), ("polly", "Polly\ntext → speech")]),
+        ("Text / language", "aws-ml", [("translate", "Translate\nlanguage A → B"), ("comprehend", "Comprehend\nNLP insights"),
+                                        ("comprehend-medical", "Comprehend Medical\nclinical text, PHI")]),
+        ("Documents / search", "aws-ml", [("textract", "Textract\nscans → text, forms,\ntables"), ("kendra", "Kendra *\nML document search")]),
+        ("Conversations", "aws-ml", [("lex", "Lex\nchatbots (ASR + NLU)"), ("connect", "Connect\ncloud contact center")]),
+        ("Recommend / build", "aws-ml", [("personalize", "Personalize *\nrecommendations"), ("sagemaker", "SageMaker AI\nbuild your own model")]),
+    ]
+    w = 146
+    for i, (title, pal_, items) in enumerate(cols):
+        x = 20 + i * (w + 8)
+        d.group(f"g{i}", x, 46, w, 380, title, pal_, aws=True, size=11)
+        for j, (ic, lab) in enumerate(items):
+            node(d, f"n{i}{j}", x + w / 2 - 22, 82 + j * 120, ic, lab, size=44, w=w - 6, lsize=9)
+    d.box("tip", 20, 440, 920, 146, "Exam keywords → service\n"
+          "• \"detect faces / objects / celebrities / unsafe content in images or video\" → Rekognition   • \"call recordings to text, subtitles, remove PII\" → Transcribe\n"
+          "• \"make the app talk, read text aloud, SSML, lexicon\" → Polly   • \"localize a website for international users\" → Translate\n"
+          "• \"sentiment, key phrases, entities, language of text\" → Comprehend   • \"clinical notes, PHI\" → Comprehend Medical\n"
+          "• \"extract text, forms, tables, handwriting from scanned documents / invoices / IDs\" → Textract   • \"chatbot, intent\" → Lex   • \"call center\" → Connect\n"
+          "• \"build, train, deploy your OWN model\" → SageMaker AI   • \"natural-language search across documents\" → Kendra   • \"recommendations\" → Personalize\n"
+          "* Kendra is NOT in the SAA-C03 in-scope list and Personalize is listed OUT of scope (exam guide, checked 3 Dec 2026); the course still teaches both.\n"
+          "  Kendra: maintenance mode 30 Jun 2026, closed to new customers 30 Jul 2026 (replacement: Bedrock Knowledge Bases).", "exam", size=10, align="left")
+    return d
+
+
+def ml_rekognition():
+    d = Diagram("ml-02-rekognition", 960, 530, "Amazon Rekognition: image + video analysis, moderation with a threshold and A2I review")
+    d.group("u", 20, 46, 450, 330, "Rekognition: what it finds", "aws-ml", aws=True, icon="rekognition", size=12)
+    node(d, "img", 50, 86, "rekognition-image", "Images\n(Rekognition Image)", size=44, w=130, lsize=9)
+    node(d, "vid", 50, 196, "rekognition-video", "Stored video\n(Rekognition Video)", size=44, w=130, lsize=9)
+    uses = ["Labeling (objects, scenes, concepts)", "Content moderation (unsafe content)", "Text detection",
+            "Face detection and analysis\n(gender, age range, emotions…)", "Face search and verification\n(collections = \"familiar faces\")",
+            "Celebrity recognition", "Pathing: DISCONTINUED 31 Oct 2025"]
+    yy = 80
+    for i, u in enumerate(uses):
+        h = 40 if "\n" in u else 28
+        d.box(f"u{i}", 200, yy, 256, h, u, "red" if "DISCONTINUED" in u else "card", size=9, align="left", auto_icon=False, bold_first=False)
+        square(d, f"u{i}")
+        yy += h + 4
+    d.edge("img", "u0"); d.edge("vid", "u3")
+    d.text("ut", 34, 300, 160, 70, "Also (docs): Custom Labels,\nPPE detection, Face Liveness,\nvideo segment detection", size=9, align="left", valign="top")
+    d.group("m", 490, 46, 450, 330, "Content moderation flow", "aws-security", aws=True, size=12)
+    node(d, "mi", 510, 90, "camera", "Image or video", size=40, w=90, lsize=9)
+    node(d, "mr", 640, 90, "rekognition", "Rekognition\nDetectModerationLabels", size=40, w=140, lsize=9)
+    node(d, "a2i", 800, 90, "augmented-ai", "Amazon A2I\n(optional manual\nreview)", size=40, w=120, lsize=9)
+    d.edge("mi", "mr"); d.edge("mr", "a2i", "flagged", dashed=True)
+    d.box("thr", 506, 196, 418, 70, "Minimum confidence threshold (MinConfidence)\nlabels below it are not returned / flagged.\nDocs: range 0-100, default 50 if you don't set it.", "yellow", size=9, align="left", auto_icon=False)
+    d.text("mt", 506, 272, 420, 100, "• Inappropriate, unwanted or offensive content (images and videos)\n• Social media, broadcast media, advertising, e-commerce → safer experience\n"
+           "• A2I: human review via HumanLoopConfig (docs: humans typically review 1-5%)\n• Custom moderation adapters: train on your own annotated images\n• Helps comply with regulations", size=9, align="left", valign="top")
+    d.box("tip", 20, 390, 920, 126, "Exam + docs notes\n"
+          "• \"Find objects, people, text, scenes in images and videos\" / \"facial analysis\" / \"people counting\" / \"celebrity\" → Rekognition.\n"
+          "• \"Flag sensitive images for a human to check\" → Rekognition moderation + Amazon Augmented AI (A2I).  \"Tune how strict\" → minimum confidence threshold.\n"
+          "• Face search: you index faces into a COLLECTION (\"an index of faces that you own and manage\"), then search an image against it.\n"
+          "• Status changes (newer than the course): People Pathing discontinued 31 Oct 2025.\n"
+          "  Streaming Video and Bulk Image Analysis closed to NEW customers from 30 Apr 2026 (existing users who used them in the last 12 months keep access).\n"
+          "• Rekognition = pre-trained API, no ML skills needed.  Want your own model? → SageMaker AI (or Rekognition Custom Labels for your own labels).", "exam", size=10, align="left")
+    return d
+
+
+def ml_speech():
+    d = Diagram("ml-03-transcribe-polly-translate", 960, 540, "Transcribe (speech → text), Polly (text → speech), Translate (text → other language)")
+    d.group("t", 20, 46, 300, 350, "Amazon Transcribe", "aws-ml", aws=True, icon="transcribe", size=12)
+    node(d, "ta", 50, 86, "alexa", "Audio / video\n(S3 batch or\nreal-time stream)", size=40, w=110, lsize=9)
+    node(d, "tt", 200, 86, "transcribe", "Transcribe\n(ASR)", size=40, w=90, lsize=9)
+    d.edge("ta", "tt")
+    d.text("tx", 34, 170, 280, 280, "• Deep learning process: automatic speech\n  recognition (ASR), quick and accurate\n• PII REDACTION: remove names, card numbers…\n"
+           "  (batch + streaming; streaming can also just\n  flag PII). Docs: NOT HIPAA de-identification\n• Automatic language identification for\n  multi-lingual audio\n"
+           "• Also: custom vocabulary, speaker partitioning,\n  Call Analytics, Transcribe Medical (en-US)\nUse cases:\n• transcribe customer service calls\n"
+           "• automate closed captioning and subtitling\n• metadata for media assets → searchable archive", size=9, align="left", valign="top")
+    d.group("p", 330, 46, 300, 350, "Amazon Polly", "aws-ml", aws=True, icon="polly", size=12)
+    node(d, "pt", 360, 86, "document", "Text or SSML", size=40, w=90, lsize=9)
+    node(d, "pp", 510, 86, "polly", "Polly\nSynthesizeSpeech", size=40, w=110, lsize=9)
+    d.edge("pt", "pp", "+ lexicon")
+    d.text("px", 344, 170, 280, 280, "• Lifelike speech with deep learning → apps that talk\n• Engines (docs): standard, neural, long-form,\n  generative\n"
+           "PRONUNCIATION LEXICONS (W3C PLS format)\n• stylized: 5ur@j → \"Suraj\"\n• acronym: AWS → \"Amazon Web Services\"\n• upload, then name them in SynthesizeSpeech\n"
+           "SSML (Speech Synthesis Markup Language)\n• emphasize words, phonetic pronunciation\n• breathing sounds, whispering\n• Newscaster speaking style\n"
+           "Docs: whisper / breaths / emphasis = standard\nvoices; Newscaster = some NEURAL voices", size=9, align="left", valign="top")
+    d.group("tr", 640, 46, 300, 350, "Amazon Translate", "aws-ml", aws=True, icon="translate", size=12)
+    node(d, "t1", 670, 86, "document", "Text in\nlanguage A", size=40, w=90, lsize=9)
+    node(d, "t2", 830, 86, "translate", "Translate\n→ language B", size=40, w=100, lsize=9)
+    d.edge("t1", "t2")
+    d.text("trx", 654, 170, 280, 280, "• Natural and accurate language translation\n  (neural machine translation)\n• LOCALIZE content (websites, applications)\n  for international users\n"
+           "• Translate LARGE volumes of text efficiently\n  (real time or batch jobs on S3 documents)\n• Docs: ~75 languages and variants\n• Custom terminology: keep brand names\n  and product terms translated your way", size=9, align="left", valign="top")
+    d.box("tip", 20, 408, 920, 118, "Do not mix them up (exam)\n"
+          "• Transcribe = AUDIO → TEXT (subtitles, call transcripts, PII redaction).   • Polly = TEXT → AUDIO (talking apps, SSML, lexicons).\n"
+          "• Translate = TEXT → TEXT in another language.   • Lex = understands what the user WANTS (intent) and replies: a bot, not just transcription.\n"
+          "• Pipeline idea: Transcribe (call audio → text) → Translate (→ English) → Comprehend (sentiment) → Polly (read the answer back).\n"
+          "• \"Pronounce our product name correctly\" → Polly lexicon.  \"Whisper / pause / emphasize\" → SSML.\n• \"Remove credit card numbers from call transcripts\" → Transcribe PII redaction.", "exam", size=10, align="left")
+    return d
+
+
+def ml_lex_connect():
+    d = Diagram("ml-04-lex-connect", 960, 430, "Amazon Lex + Amazon Connect: a phone call books an appointment with no human agent")
+    d.group("f", 20, 46, 920, 150, "Example flow (course): schedule an appointment by phone", "aws-ml", aws=True, size=12)
+    node(d, "ph", 50, 96, "user", "Customer\nphone call", size=48, w=110, lsize=9)
+    node(d, "cn", 250, 96, "connect", "Amazon Connect\n(contact flow)", size=48, w=130, lsize=9)
+    node(d, "lx", 450, 96, "lex", "Amazon Lex\nASR + NLU → intent", size=48, w=130, lsize=9)
+    node(d, "lm", 650, 96, "lambda", "AWS Lambda\n(intent recognized)", size=48, w=130, lsize=9)
+    node(d, "crm", 840, 96, "database", "CRM\n(schedule)", size=48, w=100, lsize=9)
+    d.edge("ph", "cn", "call"); d.edge("cn", "lx", "call stream"); d.edge("lx", "lm", "invoke"); d.edge("lm", "crm", "schedule")
+    d.group("l", 20, 210, 450, 130, "Amazon Lex", "aws-ml", aws=True, icon="lex", size=12)
+    d.text("lt", 34, 240, 430, 124, "• Same conversational engine that powers Amazon Alexa (docs)\n• Automatic Speech Recognition (ASR): speech → text\n"
+           "• Natural Language Understanding (NLU): recognize the INTENT\n  of text and callers\n• Builds chatbots and call center bots (voice + text)\n"
+           "• Lex V1 end of support 15 Sep 2025 → use Lex V2", size=9, align="left", valign="top")
+    d.group("c", 490, 210, 450, 130, "Amazon Connect", "aws-security", aws=True, icon="connect", size=12)
+    d.text("ct", 504, 240, 430, 124, "• Receive calls, create contact flows (docs now: \"flows\")\n• Cloud-based VIRTUAL CONTACT CENTER\n"
+           "• Integrates with other CRM systems or AWS\n• No upfront payments, pay for what you use;\n  course: \"80% cheaper\" than traditional contact centers (marketing claim)\n"
+           "• Docs (newer): product now called Amazon Connect Customer", size=9, align="left", valign="top")
+    d.box("tip", 20, 354, 920, 60, "Exam: \"cloud contact center / call center in days, pay as you go\" → Connect.  \"Chatbot / voice bot that understands intent\" → Lex.\n"
+          "Lex calls Lambda (fulfillment) to do the real work: query a database, book in a CRM.  Lex + Connect together = IVR bot without agents.", "exam", size=10, align="left")
+    return d
+
+
+def ml_comprehend():
+    d = Diagram("ml-05-comprehend", 960, 560, "Amazon Comprehend (NLP) and Comprehend Medical (clinical text, PHI)")
+    d.group("c", 20, 46, 450, 380, "Amazon Comprehend: NLP, fully managed, serverless", "aws-ml", aws=True, icon="comprehend", size=12)
+    node(d, "ci", 50, 90, "documents", "Text: emails, reviews,\nsupport tickets, articles", size=40, w=150, lsize=9)
+    node(d, "cc", 290, 90, "comprehend", "Comprehend", size=40, w=100, lsize=9)
+    d.edge("ci", "cc")
+    feats = [("Language of the text", "DetectDominantLanguage"), ("Key phrases, places, people,\nbrands, events (entities)", "entities / key phrases"),
+             ("Positive or negative?", "sentiment (+ targeted)"), ("Tokenization + parts of speech", "syntax"),
+             ("Organize files by topic", "topic modeling *"), ("Find PII in text", "PII detection")]
+    for i, (a, b) in enumerate(feats):
+        d.box(f"cf{i}", 34, 168 + i * 40, 250, 36, a, "card", size=9, align="left", auto_icon=False, bold_first=False)
+        d.box(f"cg{i}", 288, 168 + i * 40, 168, 36, b, "aws-ml", size=9, auto_icon=False, bold_first=False)
+        square(d, f"cf{i}", f"cg{i}")
+    d.text("cx", 34, 410, 430, 14, "* topic modeling + event detection: closed to NEW customers (docs)", size=9, align="left")
+    d.group("m", 490, 46, 450, 380, "Amazon Comprehend Medical", "aws-ml", aws=True, icon="comprehend-medical", size=12)
+    node(d, "s3", 510, 92, "s3", "Documents\nin S3", size=36, w=80, lsize=9)
+    node(d, "fh", 510, 170, "firehose", "Real-time data\n(Data Firehose)", size=36, w=100, lsize=9)
+    node(d, "tr", 510, 250, "transcribe", "Transcribe\n(patient narratives\n→ text)", size=36, w=110, lsize=9)
+    node(d, "cm", 690, 170, "comprehend-medical", "Comprehend\nMedical", size=48, w=110, lsize=9)
+    d.edge("s3", "cm"); d.edge("fh", "cm"); d.edge("tr", "cm")
+    d.text("mt", 800, 84, 136, 230, "Unstructured\nclinical text:\n• physician's notes\n• discharge\n  summaries\n• test results\n• case notes\n\nDetectPHI API:\nProtected Health\nInformation", size=9, align="left", valign="top")
+    d.text("mx", 504, 330, 430, 92, "Docs (newer than course): ontology linking to ICD-10-CM, RxNorm,\nSNOMED CT; HIPAA eligible; English (US) only; does not store your\ncontent. PII (Comprehend) = personal data; PHI (Medical) = health data.", size=9, align="left", valign="top")
+    d.box("tip", 20, 440, 920, 106, "Exam\n"
+          "• \"Analyze customer emails / reviews to find what leads to a positive or negative experience\" → Comprehend (sentiment).\n"
+          "• \"Group articles by topics that the service discovers\" → Comprehend topic modeling (course; docs: closed to new customers, Bedrock suggested instead).\n"
+          "• \"Extract conditions / medications / PHI from doctors' notes\" → Comprehend Medical.  \"Patient recordings\" → Transcribe, then Comprehend Medical.\n"
+          "• Comprehend reads TEXT you give it.  Text inside scanned images / PDFs → Textract first.  Audio → Transcribe first.", "exam", size=10, align="left")
+    return d
+
+
+def ml_sagemaker():
+    d = Diagram("ml-06-sagemaker-ai", 960, 520, "SageMaker AI: build, train, deploy YOUR OWN model (course example: predict your exam score)")
+    d.group("p", 20, 46, 920, 222, "Machine learning process (simplified)", "aws-ml", aws=True, icon="sagemaker", size=12)
+    node(d, "hd", 50, 96, "database", "Historical data\nyears in IT, years with AWS,\ntime on course → score\n(670, 890, 934 …)", size=44, w=170, lsize=9)
+    node(d, "gt", 250, 96, "sagemaker-ground-truth", "Label data\n(the known\nscore)", size=44, w=110, lsize=9)
+    node(d, "tr", 400, 96, "sagemaker-train", "Build, train\nand tune", size=44, w=110, lsize=9)
+    node(d, "md", 550, 96, "sagemaker-model", "ML model", size=44, w=90, lsize=9)
+    node(d, "nd", 700, 96, "user", "New data\n(your profile)", size=44, w=100, lsize=9)
+    node(d, "pr", 850, 96, "sagemaker", "Prediction:\nPASS WITH 906", size=44, w=110, lsize=9)
+    d.edge("hd", "gt"); d.edge("gt", "tr"); d.edge("tr", "md"); d.edge("md", "pr", "model", points=[(572, 78), (872, 78)]); d.edge("nd", "pr", "apply model")
+    d.text("pt", 34, 214, 900, 76, "Why SageMaker AI: doing every step in one place AND provisioning the servers yourself is hard. SageMaker AI is fully managed for developers and data scientists:\n"
+           "notebooks / Studio to build, managed training (and tuning) jobs, endpoints to deploy (inference), plus labeling (Ground Truth), no-code ML (Canvas),\n"
+           "pre-built models (JumpStart), human review (A2I). You pay for what you use.", size=9, align="left", valign="top")
+    d.group("n", 20, 282, 450, 116, "Name check (docs)", "aws-gen", aws=True, size=12)
+    d.text("nt", 34, 310, 430, 106, "• 3 Dec 2024: Amazon SageMaker renamed Amazon SageMaker AI.\n  API namespace, CLI (aws sagemaker), policies and endpoints unchanged.\n"
+           "• Same day: \"next generation of Amazon SageMaker\" = unified platform\n  for data, analytics and AI (Unified Studio, Lakehouse, Catalog);\n  SageMaker AI is one part of it.", size=9, align="left", valign="top")
+    d.group("v", 490, 282, 450, 116, "Pre-trained API vs SageMaker AI", "aws-ml", aws=True, size=12)
+    d.text("vt", 504, 310, 430, 106, "• Rekognition, Transcribe, Polly, Translate, Comprehend, Textract,\n  Lex, Kendra, Personalize: AWS already trained the model.\n  You call an API, no ML skills.\n"
+           "• SageMaker AI: YOUR data, YOUR model, any algorithm.\n• Generative AI with foundation models → Amazon Bedrock (not in SAA-C03).", size=9, align="left", valign="top")
+    d.box("tip", 20, 410, 920, 96, "Exam\n"
+          "• \"Data scientists need to build, train and deploy custom ML models, fully managed\" → SageMaker AI.\n"
+          "• \"Detect faces / transcribe / translate with no ML expertise\" → the matching pre-trained service, NOT SageMaker.\n"
+          "• Data prep (labels) → train → model → apply to new data → prediction.  Training data usually lives in S3.\n"
+          "• SAA-C03 in-scope list names \"Amazon SageMaker AI\" (exam guide, checked 3 Dec 2026).", "exam", size=10, align="left")
+    return d
+
+
+def ml_kendra():
+    d = Diagram("ml-07-kendra", 960, 470, "Amazon Kendra: ML document search (natural-language questions, answers inside documents)")
+    d.group("k", 20, 46, 920, 210, "How Kendra works (course example)", "aws-ml", aws=True, icon="kendra", size=12)
+    src = [("s3", "Amazon S3"), ("rds", "Amazon RDS"), ("documents", "Google Drive"), ("documents", "MS SharePoint"),
+           ("documents", "MS OneDrive"), ("server", "3rd party,\ncustom")]
+    for i, (ic, lab) in enumerate(src):
+        node(d, f"s{i}", 40 + (i % 3) * 100, 86 + (i // 3) * 92, ic, lab, size=36, w=96, lsize=9)
+    node(d, "ix", 450, 120, "kendra", "Knowledge index\n(powered by ML)", size=56, w=130, lsize=9)
+    node(d, "us", 760, 120, "user", "User asks:\n\"Where is the IT support desk?\"\nAnswer: \"1st floor\"", size=56, w=190, lsize=9)
+    d.edge("s1", "ix", "indexing"); d.edge("us", "ix", "question", both=True)
+    d.group("f", 20, 270, 920, 100, "Features", "aws-gen", aws=True, size=12)
+    d.text("ft", 34, 298, 900, 70, "• Fully managed document search service powered by ML.  Extract ANSWERS from within a document (text, PDF, HTML, PowerPoint, MS Word, FAQs…)\n"
+           "• Natural language search capabilities.  • Learns from user interactions / feedback to promote preferred results (INCREMENTAL LEARNING)\n"
+           "• Manually fine-tune search results (importance of data, freshness, custom…) = relevance tuning\n"
+           "• Docs: index editions GenAI Enterprise (best for RAG, use with Bedrock Knowledge Bases / Amazon Q Business), Enterprise, Developer (not for production)", size=9, align="left", valign="top")
+    d.box("tip", 20, 384, 920, 70, "Status (docs, newer than course): maintenance mode from 30 Jun 2026 (no new features; still supported), closed to NEW customers from 30 Jul 2026.\n"
+          "AWS points new users to Amazon Bedrock Knowledge Bases.  SAA-C03 in-scope list does not include Kendra; course still teaches it.\n"
+          "Exam keyword if it appears: \"natural-language search across internal documents / intranet\" → Kendra.", "red", size=10, align="left", auto_icon=False)
+    return d
+
+
+def ml_personalize():
+    d = Diagram("ml-08-personalize", 960, 440, "Amazon Personalize: real-time personalized recommendations (same technology as Amazon.com)")
+    d.group("p", 20, 46, 920, 220, "How Personalize fits in (course example)", "aws-ml", aws=True, icon="personalize", size=12)
+    node(d, "s3", 60, 90, "s3", "Amazon S3\n(read data:\nbulk history)", size=44, w=110, lsize=9)
+    node(d, "rt", 60, 180, "generic-app", "Real-time data\nintegration (events)", size=36, w=130, lsize=9)
+    node(d, "pz", 330, 120, "personalize", "Amazon Personalize\n(trains + hosts\nthe model)", size=56, w=140, lsize=9)
+    node(d, "api", 530, 120, "api-gateway", "Customized\npersonalized API", size=48, w=120, lsize=9)
+    outs = [("client", "Websites & apps"), ("mobile-app", "Mobile apps"), ("chat", "SMS"), ("email", "Emails")]
+    for i, (ic, lab) in enumerate(outs):
+        node(d, f"o{i}", 720 + (i % 2) * 110, 76 + (i // 2) * 92, ic, lab, size=36, w=100, lsize=9)
+    d.edge("s3", "pz"); d.edge("rt", "pz"); d.edge("pz", "api"); d.edge("api", "o0"); d.edge("api", "o3")
+    d.group("f", 20, 280, 920, 92, "Features", "aws-gen", aws=True, size=12)
+    d.text("ft", 34, 306, 900, 64, "• Fully managed ML service: personalized product recommendations / re-ranking, customized direct marketing\n"
+           "  (e.g. user bought gardening tools → recommend the next one to buy).  Integrates into websites, apps, SMS, email marketing systems…\n"
+           "• Implement in DAYS, not months: you don't build, train and deploy ML yourself.  Use cases: retail stores, media and entertainment…\n"
+           "• Docs: real-time recommendations API + batch recommendations / user segments; use-case optimized recommenders (pre-configured)", size=9, align="left", valign="top")
+    d.box("tip", 20, 384, 920, 50, "Exam: \"recommend products / content based on user behaviour, no ML expertise\" → Personalize.  NOTE: the SAA-C03 exam guide lists\n"
+          "Amazon Personalize as OUT OF SCOPE (checked 3 Dec 2026); the course still teaches it, so know the one-liner and move on.", "exam", size=10, align="left")
+    return d
+
+
+def ml_textract():
+    d = Diagram("ml-09-textract", 960, 390, "Amazon Textract: extract text, handwriting and data (forms, tables) from scanned documents")
+    d.group("t", 20, 46, 920, 160, "Textract flow (course example: an ID document)", "aws-ml", aws=True, icon="textract", size=12)
+    node(d, "dc", 60, 96, "document", "Scanned document\n(PDF, TIFF, JPEG, PNG)", size=48, w=150, lsize=9)
+    node(d, "tx", 330, 96, "textract", "Amazon Textract\n(analyze)", size=56, w=130, lsize=9)
+    d.box("js", 560, 84, 360, 80, "Result (JSON)\n{ \"Document ID\": \"123456789-005\",\n  \"Name\": \"…\", \"SEX\": \"F\",\n  \"DOB\": \"23.05.1997\", … }", "card", size=10, align="left", auto_icon=False)
+    d.edge("dc", "tx"); d.edge("tx", "js", "analyze result")
+    d.group("a", 20, 220, 450, 156, "What it reads (docs)", "aws-gen", aws=True, size=12)
+    d.text("at", 34, 248, 430, 124, "• Typed AND handwritten text\n• Forms (key-value pairs) and tables, signatures, layout\n  (AnalyzeDocument), Queries (ask for a field)\n"
+           "• AnalyzeExpense: invoices, receipts\n• AnalyzeID: US driver's licenses, passports\n• Analyze Lending: mortgage packages\n"
+           "• Sync = single page (10 MB); async = multi-page PDF / TIFF\n  (up to 3,000 pages, 500 MB)", size=9, align="left", valign="top")
+    d.group("u", 490, 220, 450, 156, "Use cases (course)", "aws-ml", aws=True, size=12)
+    d.text("ut", 504, 248, 430, 124, "• Financial services: invoices, financial reports\n• Healthcare: medical records, insurance claims\n"
+           "• Public sector: tax forms, ID documents, passports\n\nExam: \"extract text / fields / tables from scanned forms\"\n→ Textract (NOT Rekognition: Rekognition text detection\nis for words in photos and video, not document forms).", size=9, align="left", valign="top")
+    return d
+
+
+def ml_summary():
+    d = Diagram("ml-10-ml-summary", 960, 560, "AWS Machine Learning summary: one line per service (course summary + SAA-C03 scope)")
+    rows = [("rekognition", "Rekognition", "face detection, labeling, celebrity recognition, moderation", "in scope"),
+            ("transcribe", "Transcribe", "audio → text (ex: subtitles), PII redaction", "in scope"),
+            ("polly", "Polly", "text → audio, lexicons, SSML", "in scope"),
+            ("translate", "Translate", "translations, localize content", "in scope"),
+            ("lex", "Lex", "build conversational bots: chatbots (ASR + NLU)", "in scope"),
+            ("connect", "Connect", "cloud contact center", "not listed"),
+            ("comprehend", "Comprehend", "natural language processing (+ Comprehend Medical)", "in scope"),
+            ("sagemaker", "SageMaker AI", "machine learning for every developer and data scientist", "in scope"),
+            ("kendra", "Kendra", "ML-powered search engine (maintenance mode)", "not listed"),
+            ("personalize", "Personalize", "real-time personalized recommendations", "OUT of scope"),
+            ("textract", "Textract", "detect text and data in documents", "in scope")]
+    for i, (ic, name, what, scope) in enumerate(rows):
+        y = 46 + i * 40
+        row(d, f"r{i}", 20, y, 200, ic, name, h=38, isize=28, size=11)
+        d.box(f"w{i}", 224, y, 560, 36, what, "card", size=10, align="left", auto_icon=False)
+        d.box(f"s{i}", 788, y, 152, 36, scope, "green" if scope == "in scope" else ("red" if "OUT" in scope else "yellow"), size=10, auto_icon=False)
+        square(d, f"w{i}", f"s{i}")
+    d.box("tip", 20, 494, 920, 52, "SAA-C03 in-scope Machine Learning list (exam guide): Comprehend, Lex, Polly, Rekognition, SageMaker AI, Textract, Transcribe, Translate.\n"
+          "Personalize is on the out-of-scope list. Kendra and Connect are on neither list. Bedrock and Amazon Q are not on the in-scope list.", "exam", size=10, align="left")
+    return d
+
+
+ML = [ml_landscape, ml_rekognition, ml_speech, ml_lex_connect, ml_comprehend, ml_sagemaker, ml_kendra,
+      ml_personalize, ml_textract, ml_summary]
+
+
 ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_assume, mfa_password,
        security_tools, shared_responsibility,
        global_infra,
@@ -3232,7 +3494,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        ec2_ips, placement_groups, eni_hibernate,
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
-       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML
 
 if __name__ == "__main__":
     force = "--force" in sys.argv
