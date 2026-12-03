@@ -54,6 +54,7 @@ PALETTE = {  # name: (fill, stroke)
     "aws-appint": ("#FDF0F6", "#E7157B"), "aws-analytics": ("#F4EFFF", "#8C4FFF"),
     "aws-compute": ("#FEF3E8", "#ED7100"), "aws-storage": ("#F2F6E8", "#7AA116"),
     "aws-security": ("#FDEEF0", "#DD344C"), "aws-gen": ("#F5F6F7", "#7D8998"),
+    "aws-ml": ("#E6F6F2", "#01A88D"),
     "card": ("#FFFFFF", "#879196"), "exam": ("#FFF8E8", "#F2A93B"),
 }
 
@@ -212,6 +213,25 @@ DRAWIO_AWS.update({
     "event-bus": ("resource", "default_event_bus_resource", APPINT), "inspector": ("service", "inspector", SECURITY),
     "privatelink": ("service", "privatelink", NETWORK),
 })
+
+# Machine Learning section (17-machine-learning.md), stencil names checked against the aws4 set 3 Dec 2026
+ML = "#01A88D"
+DRAWIO_AWS.update({
+    "rekognition": ("service", "rekognition", ML), "rekognition-image": ("resource", "rekognition_image", ML),
+    "rekognition-video": ("resource", "rekognition_video", ML), "transcribe": ("service", "transcribe", ML),
+    "polly": ("service", "polly", ML), "translate": ("service", "translate", ML), "lex": ("service", "lex", ML),
+    "connect": ("service", "connect", "#DD344C"), "comprehend": ("service", "comprehend", ML),
+    "comprehend-medical": ("service", "comprehend_medical", ML), "kendra": ("service", "kendra", ML),
+    "personalize": ("service", "personalize", ML), "textract": ("service", "textract", ML),
+    "augmented-ai": ("service", "augmented_ai", ML), "bedrock": ("service", "bedrock", ML),
+    "sagemaker-ground-truth": ("service", "sagemaker_ground_truth", ML), "sagemaker-canvas": ("service", "sagemaker_canvas", ML),
+    "sagemaker-model": ("resource", "sagemaker_model", ML), "sagemaker-train": ("resource", "sagemaker_train", ML),
+    "sagemaker-notebook": ("resource", "sagemaker_notebook", ML), "alexa": ("resource", "alexa_voice_service", ML),
+    "chat": ("resource", "chat", GENERAL), "email": ("resource", "email", GENERAL), "document": ("resource", "document", GENERAL),
+    "documents": ("resource", "documents", GENERAL), "camera": ("resource", "camera", GENERAL),
+    "mobile-app": ("resource", "mobile_application", GENERAL), "user": ("resource", "user", GENERAL),
+})
+
 
 # draw.io's Kubernetes icons (shape=mxgraph.kubernetes.icon;prIcon=<name>): blue heptagon, white glyph.
 K8S_BLUE = "#326CE5"
