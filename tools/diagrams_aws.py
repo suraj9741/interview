@@ -2847,6 +2847,384 @@ def db_backups():
 DATABASES = [db_types, db_replication, db_decision, db_neptune_streams, db_timestream, db_backups]
 
 
+# ---------------------------------------------------------------------------------------------
+# Data & Analytics (16-data-analytics.md), course section "Data & Analytics"; facts checked 2 Dec 2026
+# ---------------------------------------------------------------------------------------------
+def an_landscape():
+    d = Diagram("an-01-analytics-landscape", 960, 640, "Data & Analytics on AWS: ingest → store → catalog / transform → query → visualize")
+    cols = [
+        ("1) Ingest (streams)", "aws-appint", [("iot-core", "IoT Core"), ("kinesis-data-streams", "Kinesis Data\nStreams"), ("msk", "Amazon MSK\n(Kafka)"), ("firehose", "Data Firehose")]),
+        ("2) Store (data lake)", "aws-storage", [("s3", "Amazon S3\n(data lake)"), ("lake-formation", "Lake Formation\n(govern, secure)")]),
+        ("3) Catalog / transform", "aws-analytics", [("glue", "Glue ETL\n(serverless)"), ("glue-catalog", "Glue Data\nCatalog"), ("emr", "EMR (Hadoop,\nSpark cluster)"), ("flink", "Managed Flink\n(streams)")]),
+        ("4) Query / search", "aws-analytics", [("athena", "Athena (SQL\non S3)"), ("redshift", "Redshift\n(warehouse)"), ("opensearch", "OpenSearch\n(search)")]),
+        ("5) Visualize", "aws-gen", [("quicksight", "QuickSight\n(BI dashboards)"), ("opensearch-dashboards", "OpenSearch\nDashboards")]),
+    ]
+    w = 176
+    for i, (title, pal, items) in enumerate(cols):
+        x = 20 + i * (w + 10)
+        d.group(f"g{i}", x, 46, w, 420, title, pal, aws=True, size=11)
+        for j, (ic, lab) in enumerate(items):
+            node(d, f"n{i}{j}", x + w / 2 - 22, 82 + j * 94, ic, lab, size=44, w=w - 10, lsize=9)
+    for i in range(4):
+        d.edge(f"g{i}", f"g{i + 1}")
+    d.box("tip", 20, 480, 920, 146, "Which service when (exam keywords)\n"
+          "• \"Serverless SQL on files in S3, ad-hoc, VPC Flow / ELB / CloudTrail logs\" → Athena.   • \"Data warehouse, OLAP, complex joins, BI on PBs\" → Redshift.\n"
+          "• \"Query S3 from my existing Redshift cluster without loading\" → Redshift Spectrum.   • \"Search any field, partial match, log analytics\" → OpenSearch.\n"
+          "• \"Hadoop / Spark / HBase / Presto cluster, big data processing\" → EMR.   • \"Serverless ETL, convert CSV to Parquet, data catalog\" → Glue.\n"
+          "• \"Set up a data lake in days, row / column-level permissions\" → Lake Formation.   • \"BI dashboards, per-user / per-session pricing\" → QuickSight.\n"
+          "• \"Real-time stream processing with Apache Flink (Java, Scala, SQL)\" → Managed Service for Apache Flink.   • \"Managed Apache Kafka\" → MSK.\n"
+          "• \"Load a stream into S3 / Redshift / OpenSearch, near real time, no code\" → Data Firehose.", "exam", size=10, align="left")
+    return d
+
+
+def an_athena():
+    d = Diagram("an-02-athena", 960, 700, "Amazon Athena: serverless SQL on S3, performance tips, federated query")
+    d.group("f", 20, 46, 450, 250, "Athena: how it works", "aws-analytics", aws=True, icon="athena", size=12)
+    node(d, "bk", 50, 90, "s3-bucket", "S3 bucket\n(CSV, JSON, ORC,\nAvro, Parquet)", size=44, w=120, lsize=9)
+    node(d, "at", 210, 90, "athena", "Athena\n(standard SQL,\nbuilt on Presto/Trino)", size=44, w=130, lsize=9)
+    node(d, "qs", 370, 90, "quicksight", "QuickSight\n(reports,\ndashboards)", size=44, w=110, lsize=9)
+    d.edge("at", "bk", "query, no loading"); d.edge("at", "qs")
+    d.text("ft", 34, 186, 430, 106, "• Serverless: no servers, no loading, pay per query\n• Price: $5 per TB of data scanned (course + pricing page example)\n• Use cases: BI, analytics, reporting; query VPC Flow Logs,\n  ELB logs, CloudTrail trails, S3 access logs\n• Exam: \"analyze data in S3 with serverless SQL\" → Athena", size=10, align="left", valign="top")
+    d.group("p", 490, 46, 450, 250, "Performance = scan less data = pay less", "aws-analytics", aws=True, size=12)
+    tips = [("Columnar formats", "Parquet or ORC (recommended); huge gain.\nConvert with Glue (CSV → Parquet)."),
+            ("Compress", "bzip2, gzip, lz4, snappy, zlib, zstd…\nsmaller retrievals"),
+            ("Partition", "s3://bucket/table/year=1991/month=1/day=1/\nvirtual columns → WHERE skips folders"),
+            ("Bigger files", "> 128 MB each (course): less per-file\noverhead; avoid many small files")]
+    for i, (h, t) in enumerate(tips):
+        d.box(f"p{i}", 504, 78 + i * 52, 422, 46, f"{h}\n{t}", "card", size=9, align="left", auto_icon=False)
+        square(d, f"p{i}")
+    d.group("fq", 20, 312, 920, 250, "Athena Federated Query: SQL across many data sources, results back to S3", "aws-appint", aws=True, size=12)
+    node(d, "a2", 60, 400, "athena", "Athena", size=48, w=90)
+    node(d, "lc", 250, 400, "athena-connectors", "Data source connectors\n(run on AWS Lambda)", size=48, w=170)
+    srcs = [("elasticache", "ElastiCache"), ("documentdb", "DocumentDB"), ("dynamodb", "DynamoDB"), ("redshift", "Redshift"),
+            ("cloudwatch", "CloudWatch Logs"), ("rds", "RDS / Aurora"), ("emr", "HBase in EMR"), ("corp-dc", "On-premises DB")]
+    for i, (ic, lab) in enumerate(srcs):
+        node(d, f"s{i}", 470 + (i % 4) * 115, 352 + (i // 4) * 92, ic, lab, size=36, w=110, lsize=9)
+    d.edge("a2", "lc"); d.edge("lc", "s1"); d.edge("lc", "s5")
+    node(d, "r3", 80, 484, "s3-bucket", "Results stored\nin S3", size=36, w=110, lsize=9)
+    d.edge("a2", "r3")
+    d.text("fqt", 250, 486, 210, 70, "relational, non-relational,\nobject and custom sources,\nin AWS or on-premises", size=9, align="left", valign="top")
+    d.box("tip", 20, 576, 920, 110, "Exam\n• Cheapest / fastest Athena: Parquet or ORC + compression + partitions + fewer, larger files.\n"
+          "• \"Join S3 data with DynamoDB / RDS / on-prem data in one SQL query, serverless\" → Athena Federated Query (Lambda connectors).\n"
+          "• Athena vs Redshift: Athena = serverless, ad-hoc, pay per TB scanned, data stays in S3. Redshift = loaded data, faster joins and aggregations,\n"
+          "  repeated complex BI queries.  Glue Data Catalog stores the table definitions Athena uses.", "exam", size=10, align="left")
+    return d
+
+
+def an_redshift():
+    d = Diagram("an-03-redshift", 960, 820, "Amazon Redshift: cluster, snapshots and DR, loading data, Redshift Spectrum")
+    d.group("c", 20, 46, 450, 300, "Redshift cluster (OLAP, columnar, MPP)", "aws-analytics", aws=True, icon="redshift", size=12)
+    node(d, "cl", 50, 86, "client", "SQL client / BI\n(JDBC / ODBC)", size=40, w=110, lsize=9)
+    node(d, "ln", 215, 86, "redshift-ra3", None, size=40)
+    d.text("lnt", 262, 84, 200, 44, "Leader node: plan the query,\naggregate the results", size=9, align="left")
+    for i in range(3):
+        node(d, f"cn{i}", 120 + i * 100, 200, "redshift", f"Compute node {i + 1}", size=36, w=96, lsize=9)
+    d.edge("cl", "ln", "SELECT …"); d.edge("ln", "cn0"); d.edge("ln", "cn1"); d.edge("ln", "cn2")
+    d.text("ct", 34, 262, 430, 80, "Compute nodes run the query, send results to the leader.\nYou pay only for compute nodes (docs). Based on PostgreSQL, NOT OLTP.\nProvisioned: choose node type, reserve nodes for savings.\nServerless: no cluster, pay RPU-hours per second (60 s minimum).", size=9, align="left", valign="top")
+    d.group("s", 490, 46, 450, 300, "Snapshots and DR", "aws-analytics", aws=True, size=12)
+    d.group("r1", 506, 76, 200, 150, "Region A (us-east-1)", "aws-gen", aws=True, icon="region", size=10)
+    node(d, "o", 530, 110, "redshift", "Cluster\n(original)", size=36, w=80, lsize=9)
+    node(d, "sn", 630, 110, "ebs-snapshot", "Snapshot\n(in S3)", size=36, w=80, lsize=9)
+    d.group("r2", 724, 76, 200, 150, "Region B (eu-west-1)", "aws-gen", aws=True, icon="region", size=10)
+    node(d, "cs", 748, 110, "ebs-snapshot", "Copied\nsnapshot", size=36, w=80, lsize=9)
+    node(d, "nc", 848, 110, "redshift", "New cluster\n(restore)", size=36, w=80, lsize=9)
+    d.edge("o", "sn", "take"); d.edge("sn", "cs", "auto copy"); d.edge("cs", "nc", "restore")
+    d.text("st", 504, 232, 430, 110, "• Point-in-time, INCREMENTAL, stored internally in S3; restore = NEW cluster\n• Automated: every ~8 h or 5 GB per node of changes, or a schedule;\n  retention 1-35 days (default 1 day)\n• Manual: kept until you delete it (even after the cluster is deleted)\n• Multi-AZ (RA3 / RG): 2 AZs, 1 endpoint, RPO 0, SLA 99.99%\n• Serverless: recovery points every 30 min, kept 24 h", size=9, align="left", valign="top")
+    d.group("l", 20, 362, 920, 190, "Loading data into Redshift: large inserts are MUCH better (batches, COPY)", "aws-appint", aws=True, size=12)
+    node(d, "fh", 50, 400, "firehose", "Data Firehose", size=40, w=100, lsize=9)
+    node(d, "b", 190, 400, "s3-bucket", "S3 bucket", size=40, w=90, lsize=9)
+    node(d, "rs1", 320, 400, "redshift", "Redshift", size=40, w=90, lsize=9)
+    d.edge("fh", "b"); d.edge("b", "rs1", "COPY")
+    node(d, "s3b", 480, 400, "s3-bucket", "S3 bucket", size=40, w=90, lsize=9)
+    node(d, "rs2", 620, 400, "redshift", "Redshift", size=40, w=90, lsize=9)
+    d.edge("s3b", "rs2", "COPY + IAM role")
+    node(d, "ec", 760, 400, "ec2-instance", "EC2 app\n(JDBC driver)", size=40, w=100, lsize=9)
+    node(d, "rs3", 870, 400, "redshift", "Redshift", size=40, w=80, lsize=9)
+    d.edge("ec", "rs3", "batches")
+    d.text("lt", 34, 482, 900, 66, "1) Firehose → S3 → COPY (Firehose does it for you).  2) COPY from S3 with an IAM role: copy customer from 's3://mybucket/mydata' iam_role 'arn:…:role/MyRedshiftRole';\n"
+           "   without Enhanced VPC Routing the COPY goes over the internet; WITH Enhanced VPC Routing it stays in your VPC.  3) App on EC2 with the JDBC driver: write in batches.", size=9, align="left", valign="top")
+    d.group("sp", 20, 568, 920, 236, "Redshift Spectrum: query data already in S3 without loading it", "aws-analytics", aws=True, size=12)
+    node(d, "q", 50, 610, "client", "SELECT COUNT(*)\nFROM S3.EXT_TABLE", size=40, w=130, lsize=9)
+    node(d, "ld", 230, 610, "redshift-ra3", "Your Redshift cluster\n(leader + compute)", size=40, w=140, lsize=9)
+    for i in range(4):
+        node(d, f"sn{i}", 420 + i * 70, 610, "redshift", f"Spectrum\nnode {i + 1 if i < 3 else 'N'}", size=34, w=70, lsize=9)
+    node(d, "s3s", 740, 610, "s3", "Amazon S3\n(same Region)", size=40, w=110, lsize=9)
+    d.edge("q", "ld"); d.edge("ld", "sn0"); d.edge("sn3", "s3s")
+    d.text("spt", 34, 694, 900, 106, "• MUST have a Redshift cluster (or Serverless workgroup) available to start the query; the query is pushed to thousands of Spectrum nodes\n"
+           "  (docs: dedicated Redshift servers, independent of your cluster). S3 bucket must be in the same Region as the cluster.\n"
+           "• Tables are defined in an external catalog (Glue Data Catalog) and can be joined with local Redshift tables.\n"
+           "• Exam: \"already use Redshift, query/join S3 data without loading\" → Spectrum.  \"No Redshift, serverless SQL on S3\" → Athena.", size=9, align="left", valign="top")
+    return d
+
+
+def an_opensearch():
+    d = Diagram("an-04-opensearch-patterns", 960, 660, "Amazon OpenSearch Service: search any field, and the three ingestion patterns")
+    d.group("f", 20, 46, 920, 160, "OpenSearch: facts", "aws-analytics", aws=True, icon="opensearch", size=12)
+    d.text("f1", 34, 76, 450, 126, "• Successor to Amazon Elasticsearch Service (renamed 2021)\n• DynamoDB: query only by primary key or indexes\n• OpenSearch: search ANY field, even partial matches\n• Common as a COMPLEMENT to another database\n• Two modes: managed cluster or Serverless", size=10, align="left", valign="top")
+    d.text("f2", 490, 76, 440, 126, "• SQL: course says \"via a plugin\"; docs: SQL plugin on\n  OpenSearch / Elasticsearch 6.5+ domains\n• Ingestion: Data Firehose, AWS IoT, CloudWatch Logs\n• Security: Cognito, IAM, KMS encryption, TLS\n• OpenSearch Dashboards for visualization", size=10, align="left", valign="top")
+    d.group("p1", 20, 220, 920, 120, "Pattern 1: DynamoDB (search items, then get them from DynamoDB)", "aws-storage", aws=True, size=12)
+    for i, (ic, lab) in enumerate([("dynamodb", "DynamoDB table\n(CRUD)"), ("dynamodb", "DynamoDB Stream"), ("lambda", "Lambda"), ("opensearch", "OpenSearch")]):
+        node(d, f"a{i}", 60 + i * 170, 252, ic, lab, size=36, w=120, lsize=9)
+        if i:
+            d.edge(f"a{i - 1}", f"a{i}")
+    d.text("p1t", 720, 248, 210, 86, "App: API to SEARCH items\n(OpenSearch) and API to\nRETRIEVE items (DynamoDB)", size=9, align="left", valign="top")
+    d.group("p2", 20, 354, 920, 150, "Pattern 2: CloudWatch Logs", "aws-gen", aws=True, size=12)
+    node(d, "c0", 60, 400, "cloudwatch", "CloudWatch Logs", size=36, w=120, lsize=9)
+    node(d, "c1", 230, 400, "logs", "Subscription filter", size=36, w=120, lsize=9)
+    node(d, "c2", 420, 372, "lambda", "Lambda (managed by AWS)\nREAL TIME", size=34, w=170, lsize=9)
+    node(d, "c3", 420, 446, "firehose", "Data Firehose\nNEAR REAL TIME", size=34, w=170, lsize=9)
+    node(d, "c4", 640, 400, "opensearch", "OpenSearch", size=36, w=110, lsize=9)
+    d.edge("c0", "c1"); d.edge("c1", "c2"); d.edge("c1", "c3"); d.edge("c2", "c4"); d.edge("c3", "c4")
+    d.group("p3", 20, 518, 920, 128, "Pattern 3: Kinesis Data Streams and Data Firehose", "aws-appint", aws=True, size=12)
+    node(d, "k0", 60, 552, "kinesis-data-streams", "Kinesis Data Streams", size=34, w=130, lsize=9)
+    node(d, "k1", 230, 552, "firehose", "Data Firehose\n(near real time)", size=34, w=120, lsize=9)
+    node(d, "k1l", 360, 552, "lambda", "Lambda\n(transform)", size=30, w=80, lsize=9)
+    node(d, "k2", 480, 552, "opensearch", "OpenSearch", size=34, w=100, lsize=9)
+    d.edge("k0", "k1"); d.edge("k1", "k2")
+    node(d, "m0", 600, 552, "kinesis-data-streams", "Kinesis Data Streams", size=34, w=130, lsize=9)
+    node(d, "m1", 720, 552, "lambda", "Lambda\n(real time)", size=34, w=90, lsize=9)
+    node(d, "m2", 840, 552, "opensearch", "OpenSearch", size=34, w=100, lsize=9)
+    d.edge("m0", "m1"); d.edge("m1", "m2")
+    return d
+
+
+def an_emr():
+    d = Diagram("an-05-emr", 960, 560, "Amazon EMR: managed Hadoop / Spark clusters on EC2")
+    d.group("f", 20, 46, 400, 300, "EMR = Elastic MapReduce", "aws-analytics", aws=True, icon="emr", size=12)
+    d.text("ft", 34, 78, 380, 264, "• Creates Hadoop clusters (big data) to analyze and\n  process vast amounts of data\n• Clusters of HUNDREDS of EC2 instances\n• Bundled: Apache Spark, HBase, Presto (Trino),\n  Flink, Hive…\n• EMR does the provisioning and configuration\n• Auto scaling, integrated with Spot instances\n• Use cases: data processing, machine learning,\n  web indexing, big data\n• Long-running cluster or TRANSIENT (temporary):\n  auto-terminates after all steps complete\n• Also EMR Serverless and EMR on EKS", size=10, align="left", valign="top")
+    d.group("cl", 440, 46, 500, 300, "EMR cluster: node types", "aws-compute", aws=True, size=12)
+    node(d, "m", 640, 80, "ec2-instance", None, size=44)
+    d.text("mt", 692, 76, 240, 54, "Primary node (course: Master)\nmanage cluster, coordinate,\nmanage health · long running", size=9, align="left")
+    node(d, "c", 520, 212, "ec2-instances", "Core nodes\nrun tasks + STORE data\n(HDFS) · long running", size=44, w=170, lsize=9)
+    node(d, "t", 770, 212, "ec2-spot", "Task nodes (optional)\nrun tasks only, no HDFS\n· usually SPOT", size=44, w=170, lsize=9)
+    d.edge("m", "c"); d.edge("m", "t")
+    d.group("pu", 20, 362, 920, 184, "Purchasing options", "aws-gen", aws=True, size=12)
+    opts = [("ec2-instance", "On-Demand", "reliable, predictable,\nwon't be terminated\n→ primary, core"),
+            ("ec2-instances", "Reserved (min 1 year)", "cost savings; EMR uses\nthem AUTOMATICALLY\nif available"),
+            ("ec2-spot", "Spot Instances", "cheaper, can be terminated,\nless reliable\n→ task nodes")]
+    for i, (ic, h, t) in enumerate(opts):
+        x = 40 + i * 300
+        node(d, f"o{i}", x, 396, ic, None, size=40)
+        d.text(f"o{i}t", x + 50, 390, 230, 70, f"{h}\n{t}", size=10, align="left", valign="top")
+    d.text("put", 34, 474, 900, 68, "Docs guidance: put the primary node on Spot only if sudden termination is acceptable; core on Spot only if partial HDFS data loss is OK;\n"
+           "task nodes on Spot is the standard way to add cheap capacity. Instance fleets mix On-Demand + Spot and up to 5 instance types per fleet;\n"
+           "uniform instance groups use one type and one purchase option per group.", size=9, align="left", valign="top")
+    return d
+
+
+def an_quicksight():
+    d = Diagram("an-06-quicksight", 960, 600, "Amazon QuickSight (now AWS Quick Sight): serverless BI dashboards")
+    d.group("ds", 20, 46, 450, 330, "Data sources", "aws-gen", aws=True, size=12)
+    srcs = [("rds", "RDS"), ("aurora", "Aurora"), ("redshift", "Redshift"), ("athena", "Athena"), ("s3", "S3"), ("opensearch", "OpenSearch"),
+            ("timestream", "Timestream"), ("corp-dc", "On-prem DBs\n(JDBC)"), ("generic-app", "SaaS\n(Salesforce…)"), ("s3-object", "Imports: Excel,\nCSV, JSON,\nELF & CLF logs")]
+    for i, (ic, lab) in enumerate(srcs):
+        node(d, f"s{i}", 46 + (i % 4) * 105, 82 + (i // 4) * 96, ic, lab, size=36, w=100, lsize=9)
+    d.group("q", 490, 46, 450, 330, "QuickSight", "aws-analytics", aws=True, icon="quicksight", size=12)
+    node(d, "qs", 540, 84, "quicksight", "Serverless,\nML-powered BI", size=44, w=120, lsize=9)
+    d.text("qt", 680, 78, 250, 80, "fast, auto scaling, embeddable;\nper-session pricing (course);\ndocs: per-user monthly fee or\ncapacity (session) pricing", size=9, align="left", valign="top")
+    d.box("sp", 506, 166, 418, 44, "SPICE in-memory engine\nused when data is IMPORTED into QuickSight", "card", size=9, align="left", auto_icon=False)
+    d.box("cls", 506, 216, 418, 44, "Enterprise edition: Column-Level Security (CLS)\n(and row-level security)", "card", size=9, align="left", auto_icon=False)
+    d.box("u", 506, 266, 418, 50, "Users (Standard edition) and Groups (Enterprise edition)\nexist only INSIDE QuickSight, NOT IAM!", "card", size=9, align="left", auto_icon=False)
+    square(d, "sp", "cls", "u")
+    d.text("uc", 506, 322, 418, 50, "Use cases: business analytics, building visualizations,\nad-hoc analysis, business insights from data", size=9, align="left", valign="top")
+    d.edge("ds", "q")
+    d.group("da", 20, 392, 920, 194, "Analysis → publish → Dashboard → share", "aws-appint", aws=True, size=12)
+    node(d, "an", 60, 436, "quicksight", "Analysis\n(you build it)", size=40, w=110, lsize=9)
+    node(d, "db", 300, 436, "quicksight", "Dashboard = read-only\nSNAPSHOT of an analysis", size=40, w=170, lsize=9)
+    node(d, "us", 560, 436, "users", "Users or Groups", size=40, w=120, lsize=9)
+    d.edge("an", "db", "1) publish"); d.edge("db", "us", "2) share")
+    d.text("dat", 690, 424, 240, 100, "• Share the analysis OR the\n  dashboard with users / groups\n• To share a dashboard you must\n  first PUBLISH it\n• Viewers can also see the\n  underlying data", size=9, align="left", valign="top")
+    d.text("dat2", 34, 524, 640, 56, "A dashboard keeps the analysis configuration: filtering, parameters, controls, sort.\n"
+           "Name change: QuickSight → Amazon Quick Sight (Oct 2025, part of Quick Suite) → AWS Quick Sight (Nov 2026). Exam: \"QuickSight\".", size=9, align="left", valign="top")
+    return d
+
+
+def an_glue():
+    d = Diagram("an-07-glue", 960, 760, "AWS Glue: serverless ETL, Parquet conversion, Data Catalog")
+    d.group("e", 20, 46, 450, 180, "Glue ETL: extract, transform, load (fully serverless)", "aws-analytics", aws=True, icon="glue", size=12)
+    node(d, "x1", 50, 86, "s3-bucket", "S3 bucket", size=36, w=90, lsize=9)
+    node(d, "x2", 50, 160, "rds", "Amazon RDS", size=36, w=90, lsize=9)
+    node(d, "g", 210, 120, "glue", "Glue ETL\n(transform)", size=44, w=110, lsize=9)
+    node(d, "w", 380, 120, "redshift", "Redshift\n(warehouse)", size=40, w=100, lsize=9)
+    d.edge("x1", "g", "extract"); d.edge("x2", "g"); d.edge("g", "w", "load")
+    d.group("pq", 490, 46, 450, 180, "Convert data into Parquet (event driven)", "aws-analytics", aws=True, size=12)
+    for i, (nid, ic, lab) in enumerate([("i", "s3-bucket", "Input bucket\n(CSV)"), ("lt", "lambda", "Lambda or\nEventBridge"),
+                                         ("gj", "glue", "Glue ETL job"), ("o", "s3-bucket", "Output bucket\n(Parquet)"), ("a", "athena", "Athena")]):
+        node(d, nid, 512 + i * 86, 90, ic, lab, size=36, w=84, lsize=9)
+    d.edge("i", "lt"); d.edge("lt", "gj"); d.edge("gj", "o"); d.edge("o", "a")
+    d.text("pqt", 504, 166, 430, 56, "1) S3 PUT of a CSV file → event notification to Lambda (EventBridge works\n   as an alternative)  2) Lambda triggers the Glue ETL job  3) job writes\n   Parquet to the output bucket  4) Athena analyzes it (less data scanned)", size=9, align="left", valign="top")
+    d.group("dc", 20, 242, 920, 230, "Glue Data Catalog: catalog of datasets (central metadata store)", "aws-analytics", aws=True, size=12)
+    for i, (ic, lab) in enumerate([("s3", "Amazon S3"), ("rds", "Amazon RDS"), ("dynamodb", "DynamoDB"), ("database", "JDBC")]):
+        node(d, f"src{i}", 50, 276 + i * 48, ic, None, size=32)
+        d.text(f"src{i}t", 88, 278 + i * 48, 100, 28, lab, size=9, align="left")
+    node(d, "cr", 230, 320, "glue-crawler", "Glue Data Crawler\n(data discovery)", size=44, w=130, lsize=9)
+    node(d, "cat", 430, 320, "glue-catalog", "Glue Data Catalog\ndatabases, tables\n(METADATA)", size=44, w=140, lsize=9)
+    node(d, "jobs", 300, 420, "glue", None, size=30)
+    d.text("jobst", 336, 420, 200, 30, "Glue jobs (ETL) read the catalog too", size=9, align="left")
+    for i, (ic, lab) in enumerate([("athena", "Athena"), ("redshift", "Redshift Spectrum"), ("emr", "Amazon EMR")]):
+        node(d, f"use{i}", 690, 280 + i * 62, ic, None, size=36)
+        d.text(f"use{i}t", 732, 284 + i * 62, 180, 28, lab, size=9, align="left")
+        d.edge("cat", f"use{i}")
+    d.edge("src0", "cr"); d.edge("src3", "cr"); d.edge("cr", "cat", "writes metadata")
+    d.group("k", 20, 488, 920, 160, "Glue: things to know at a high level", "aws-analytics", aws=True, size=12)
+    items = [("glue", "Job Bookmarks: keep state, prevent RE-PROCESSING old data\n(JDBC + some S3 sources; Enable / Disable (default) / Pause)"),
+             ("glue-databrew", "Glue DataBrew: clean and normalize data with pre-built\ntransformations (docs: 250+), visual, no code"),
+             ("glue", "Glue Studio: GUI to create, run and monitor ETL jobs\n(visual canvas)"),
+             ("kinesis-data-streams", "Glue Streaming ETL (Apache Spark Structured Streaming):\nKinesis Data Streams, Apache Kafka, Amazon MSK")]
+    for i, (ic, t) in enumerate(items):
+        row(d, f"k{i}", 34 + (i % 2) * 455, 520 + (i // 2) * 60, 445, ic, t, h=50, isize=32, size=9)
+    d.box("tip", 20, 662, 920, 84, "Exam\n• \"Serverless ETL\", \"convert CSV/JSON to Parquet for Athena\", \"central metadata catalog\" → Glue.  • \"Avoid re-processing old data\" → Job Bookmarks.\n"
+          "• Glue vs EMR: Glue = serverless Spark ETL, no cluster.  EMR = you choose the cluster (Hadoop, Spark, HBase, Presto, Flink), full control, Spot.\n"
+          "• Glue Data Catalog is used by Athena, Redshift Spectrum and EMR; Lake Formation is built on top of it.", "exam", size=10, align="left")
+    return d
+
+
+def an_lake_formation():
+    d = Diagram("an-08-lake-formation", 960, 640, "AWS Lake Formation: set up and secure a data lake (built on AWS Glue)")
+    d.group("src", 20, 46, 170, 330, "Data sources", "aws-gen", aws=True, size=12)
+    for i, (ic, lab) in enumerate([("s3", "Amazon S3"), ("aurora", "RDS / Aurora"), ("corp-dc", "On-premises DB\n(SQL & NoSQL)")]):
+        node(d, f"s{i}", 83, 82 + i * 96, ic, lab, size=40, w=150, lsize=9)
+    d.group("lf", 230, 46, 380, 330, "AWS Lake Formation", "aws-analytics", aws=True, icon="lake-formation", size=12)
+    parts = [("glue-crawler", "Source crawlers"), ("glue", "ETL and data prep"), ("glue-catalog", "Data Catalog"),
+             ("iam-permissions", "Security settings"), ("iam", "Access control (row,\ncolumn, cell level)")]
+    for i, (ic, lab) in enumerate(parts):
+        row(d, f"p{i}", 244, 80 + i * 50, 200, ic, lab, h=44, isize=30, size=10)
+    node(d, "dl", 500, 140, "data-lake", "Data lake\n(stored in S3)", size=48, w=110, lsize=9)
+    d.group("con", 650, 46, 290, 330, "Consumers (permissions enforced)", "aws-analytics", aws=True, size=12)
+    for i, (ic, lab) in enumerate([("athena", "Athena"), ("redshift", "Redshift (Spectrum)"), ("emr", "EMR"), ("quicksight", "QuickSight")]):
+        node(d, f"c{i}", 680 + (i % 2) * 130, 86 + (i // 2) * 120, ic, lab, size=40, w=120, lsize=9)
+    node(d, "u", 760, 316, "users", None, size=32)
+    d.text("ut", 798, 318, 120, 28, "Users", size=9, align="left")
+    d.edge("src", "lf", "ingest"); d.edge("lf", "con")
+    d.box("f", 20, 392, 920, 150, "What it does\n• Data lake = central place to have ALL your data for analytics purposes; Lake Formation = fully managed, sets up a data lake in DAYS.\n"
+          "• Discover, cleanse, transform and ingest data; automates collecting, cleansing, moving, cataloging, and de-duplicates (ML Transforms, FindMatches).\n"
+          "• Combine structured and unstructured data.   • Built on top of AWS Glue (uses the Glue Data Catalog).\n"
+          "• Out-of-the-box blueprints (docs): database snapshot and incremental database (JDBC sources: RDS, on-prem), log files (CloudTrail, ELB, ALB logs).\n"
+          "  Blueprints create workflows = Glue crawlers + jobs + triggers.\n"
+          "• Fine-grained access control: column-level, row-level and CELL-level security (data filters), enforced in Athena, Redshift Spectrum, EMR…", "aws-analytics", size=10, align="left")
+    d.box("tip", 20, 556, 920, 70, "Exam: centralized permissions\n• \"Many teams query the same S3 data lake through Athena / QuickSight, and each user may see only some columns or rows\" → Lake Formation\n"
+          "  (one place for permissions, instead of S3 bucket policies + IAM per service).", "exam", size=10, align="left")
+    return d
+
+
+def an_flink_msk():
+    d = Diagram("an-09-flink-msk", 960, 720, "Managed Service for Apache Flink and Amazon MSK (managed Kafka)")
+    d.group("fl", 20, 46, 920, 190, "Amazon Managed Service for Apache Flink (renamed from Kinesis Data Analytics, 30 Aug 2023)", "aws-analytics", aws=True, icon="flink", size=12)
+    node(d, "k", 50, 84, "kinesis-data-streams", "Kinesis Data Streams", size=40, w=130, lsize=9)
+    node(d, "m", 50, 160, "msk", "Amazon MSK (Kafka)", size=40, w=130, lsize=9)
+    node(d, "f", 250, 120, "flink", "Managed Flink app\n(Java, Scala, SQL)", size=48, w=140, lsize=9)
+    d.edge("k", "f"); d.edge("m", "f")
+    d.text("ft", 420, 76, 510, 156, "• Flink = framework for processing data streams\n• Run ANY Apache Flink application on a managed cluster on AWS\n• Provisioned compute, parallel computation, automatic scaling\n• Application backups: checkpoints and snapshots\n• Use any Apache Flink programming feature to transform data\n• IMPORTANT: Flink does NOT read from Amazon Data Firehose\n  (sources: Kinesis Data Streams, MSK; sinks incl. S3, OpenSearch…)", size=10, align="left", valign="top")
+    d.group("ms", 20, 252, 920, 290, "Amazon MSK: fully managed Apache Kafka (alternative to Kinesis), in YOUR VPC", "aws-analytics", aws=True, icon="msk", size=12)
+    for i, (ic, lab) in enumerate([("iot-core", "IoT"), ("rds", "RDS"), ("kinesis-data-streams", "Kinesis")]):
+        node(d, f"p{i}", 50, 290 + i * 74, ic, lab, size=32, w=80, lsize=9)
+    d.text("pt", 40, 506, 120, 30, "Producers\n(your code)", size=9, italic=True)
+    d.group("cl", 200, 286, 300, 220, "MSK cluster (2 or 3 AZs)", "aws-gen", aws=True, size=11)
+    for i in range(3):
+        node(d, f"b{i}", 230 + i * 92, 330, "msk", f"Broker {i + 1}\nAZ {'ABC'[i]}", size=36, w=86, lsize=9)
+    d.edge("b0", "b1", "replication"); d.edge("b1", "b2")
+    d.text("clt", 212, 410, 280, 92, "MSK creates and manages broker nodes\nand ZooKeeper nodes (or KRaft\ncontrollers, Kafka 3.7+, no extra cost)\nAutomatic recovery from common\nKafka failures", size=9, align="left", valign="top")
+    for i, (ic, lab) in enumerate([("emr", "EMR"), ("s3", "S3"), ("sagemaker", "SageMaker")]):
+        node(d, f"c{i}", 570, 290 + i * 74, ic, lab, size=32, w=90, lsize=9)
+    d.text("ct", 545, 506, 120, 30, "Consumers\n(your code)", size=9, italic=True)
+    for i in range(3):
+        d.edge(f"p{i}", "cl"); d.edge("cl", f"c{i}")
+    d.text("mt", 680, 284, 252, 252, "• Create, update, delete clusters\n• Multi-AZ: 2 or 3 AZs (course: up to\n  3 for HA), min 1 broker per AZ\n• Data on EBS volumes for as long as\n  you want (retention -1 = infinite);\n  max 16 TiB per Standard broker;\n  tiered storage adds S3-backed storage\n• Express brokers: managed storage\n• MSK Serverless: no capacity to\n  manage, auto provisions and scales\n  compute and storage; max message\n  size 8 MiB", size=9, align="left", valign="top")
+    d.group("co", 20, 558, 920, 148, "Amazon MSK consumers", "aws-compute", aws=True, size=12)
+    node(d, "src", 60, 600, "msk", "Amazon MSK", size=44, w=110)
+    cons = [("flink", "Managed Flink\n(was KDA for Flink)"), ("glue", "Glue Streaming ETL\n(Spark Streaming)"), ("lambda", "Lambda"), ("ec2", "Apps on EC2"), ("ecs", "Apps on ECS"), ("eks", "Apps on EKS")]
+    for i, (ic, lab) in enumerate(cons):
+        node(d, f"u{i}", 230 + i * 118, 596, ic, lab, size=36, w=116, lsize=9)
+    d.edge("src", "u0")
+    return d
+
+
+def an_kinesis_vs_msk():
+    d = Diagram("an-10-kinesis-vs-msk", 960, 470, "Kinesis Data Streams vs Amazon MSK")
+    hdr = [("", None), ("Kinesis Data Streams", "kinesis-data-streams"), ("Amazon MSK", "msk")]
+    widths = [200, 360, 360]
+    xs = [20, 220, 580]
+    for j, (h, ic) in enumerate(hdr):
+        d.box(f"h{j}", xs[j], 50, widths[j], 40, h, "aws-analytics", size=11, bold=True, auto_icon=False, icon=ic, icon_size=28)
+        square(d, f"h{j}")
+    rows = [("Message size", "1 MB limit (course); docs: 1 MiB default,\nraise a stream to 10 MiB (since Oct 2025)", "1 MB default, configure higher (ex: 10 MB);\nMSK Serverless max 8 MiB"),
+            ("Unit of scale", "Data Streams with SHARDS", "Kafka TOPICS with PARTITIONS"),
+            ("Scaling", "Shard SPLITTING and MERGING", "Can only ADD partitions to a topic"),
+            ("In-flight encryption", "TLS", "PLAINTEXT or TLS"),
+            ("At-rest encryption", "KMS", "KMS"),
+            ("Retention", "24 h default, up to 365 days", "as long as you want (EBS, tiered storage)"),
+            ("API / where", "AWS API, serverless (provisioned or on-demand)", "open-source Kafka API, brokers in your VPC\n(or MSK Serverless)")]
+    for i, r in enumerate(rows):
+        y = 90 + i * 44
+        for j, t in enumerate(r):
+            d.box(f"r{i}{j}", xs[j], y, widths[j], 44, t, "card", size=9 if j else 10, bold=(j == 0), bold_first=False, auto_icon=False)
+        square(d, *[f"r{i}{j}" for j in range(3)])
+    d.box("tip", 20, 410, 920, 46, "Exam: \"existing Kafka workload, open-source Kafka API, messages larger than 1 MB\" → MSK.  \"AWS-native streaming, serverless, shards\" → Kinesis Data Streams.", "exam", size=10, align="left")
+    return d
+
+
+def an_pipeline():
+    d = Diagram("an-11-big-data-ingestion-pipeline", 960, 640, "Big Data Ingestion Pipeline: fully serverless, real time → transform → SQL → reports → dashboards")
+    d.box("req", 20, 46, 920, 64, "Requirements: fully SERVERLESS · collect data in REAL TIME · TRANSFORM the data · query the transformed data with SQL\n"
+          "· reports created by the queries stored in S3 · load that data into a warehouse and create dashboards", "aws-gen", size=10, bold_first=False)
+    d.group("rt", 20, 126, 400, 220, "Real-time ingestion", "aws-appint", aws=True, size=12)
+    node(d, "iot", 40, 170, "iot-core", "IoT devices\n(IoT Core)", size=44, w=100, lsize=9)
+    node(d, "kds", 160, 170, "kinesis-data-streams", "Kinesis Data\nStreams", size=44, w=100, lsize=9)
+    node(d, "fh", 290, 170, "firehose", "Data Firehose\n(every 1 min, course)", size=44, w=120, lsize=9)
+    node(d, "tl", 290, 266, "lambda", "Lambda\n(transform)", size=34, w=100, lsize=9)
+    d.edge("iot", "kds"); d.edge("kds", "fh"); d.edge("fh", "tl", both=True)
+    d.group("ib", 440, 126, 500, 220, "Ingestion bucket → trigger → query", "aws-storage", aws=True, size=12)
+    node(d, "s1", 460, 170, "s3-bucket", "Ingestion\nbucket", size=44, w=90, lsize=9)
+    node(d, "q", 580, 170, "sqs-queue", "SQS\n(optional)", size=44, w=90, lsize=9)
+    node(d, "l", 700, 170, "lambda", "Lambda", size=44, w=90, lsize=9)
+    node(d, "at", 830, 170, "athena", "Athena\n(SQL)", size=44, w=90, lsize=9)
+    d.edge("fh", "s1"); d.edge("s1", "q", "event"); d.edge("q", "l"); d.edge("l", "at", "trigger"); d.edge("at", "s1", "pulls data", points=[(800, 300), (482, 300)])
+    d.group("rp", 20, 362, 920, 150, "Reporting", "aws-analytics", aws=True, size=12)
+    node(d, "s2", 830, 396, "s3-bucket", "Reporting bucket\n(analyzed data)", size=44, w=130, lsize=9)
+    node(d, "qs", 600, 396, "quicksight", "QuickSight\n(dashboards)", size=44, w=110, lsize=9)
+    node(d, "rs", 370, 396, "redshift", "Redshift (warehouse,\nServerless)", size=44, w=130, lsize=9)
+    d.edge("at", "s2", "results"); d.edge("s2", "qs"); d.edge("s2", "rs", points=[(852, 490), (392, 490)])
+    d.box("tip", 20, 526, 920, 100, "Why each piece\n• IoT Core harvests data from devices · Kinesis Data Streams = real-time collection · Firehose delivers to S3 in near real time (course: 1 min;\n"
+          "  docs: buffer interval 0-900 s) · Lambda helps Firehose transform data · S3 can notify SQS · Lambda subscribes to SQS (S3 → Lambda directly also works)\n"
+          "· Athena = serverless SQL, results stored in S3 · reporting bucket feeds QuickSight, Redshift, etc.", "exam", size=10, align="left")
+    return d
+
+
+def an_which():
+    d = Diagram("an-12-which-analytics-service", 960, 606, "Athena vs Redshift vs Spectrum, Glue vs EMR, Kinesis vs MSK vs Firehose vs Flink")
+    pairs = [
+        ("SQL on S3", "aws-analytics", [("athena", "Athena", "serverless, ad-hoc, data stays in S3,\n$5/TB scanned, no cluster"),
+                                         ("redshift", "Redshift", "load data, OLAP warehouse, fastest\ncomplex joins / aggregations, BI"),
+                                         ("redshift-ra3", "Redshift Spectrum", "you HAVE Redshift; query S3 in\nplace, join with local tables")]),
+        ("Transform / process", "aws-analytics", [("glue", "Glue", "serverless ETL (Spark), catalog,\nParquet conversion, bookmarks"),
+                                                    ("emr", "EMR", "your Hadoop / Spark / HBase / Presto\ncluster, full control, Spot"),
+                                                    ("lake-formation", "Lake Formation", "data lake in days + row / column\n/ cell permissions (on Glue)")]),
+        ("Streaming", "aws-appint", [("kinesis-data-streams", "Kinesis Data Streams", "AWS-native real-time stream,\nshards, replay"),
+                                      ("msk", "Amazon MSK", "managed Kafka, topics/partitions,\nbigger messages"),
+                                      ("firehose", "Data Firehose", "load stream → S3 / Redshift /\nOpenSearch, near real time"),
+                                      ("flink", "Managed Flink", "process / analyze streams\n(reads KDS, MSK; not Firehose)")]),
+        ("Search / visualize", "aws-gen", [("opensearch", "OpenSearch", "search any field, partial\nmatch, logs"),
+                                           ("quicksight", "QuickSight", "BI dashboards, SPICE,\nper-user / session pricing")]),
+    ]
+    y = 46
+    for gi, (title, pal, items) in enumerate(pairs):
+        h = 104
+        d.group(f"g{gi}", 20, y, 920, h, title, pal, aws=True, size=12)
+        step = 900 / len(items)
+        for i, (ic, name, txt) in enumerate(items):
+            x = 30 + i * step
+            node(d, f"g{gi}i{i}", x, y + 40, ic, None, size=40)
+            d.text(f"g{gi}t{i}", x + 46, y + 32, step - 52, 82, f"{name}\n{txt}", size=9, align="left", valign="top")
+        y += h + 14
+    d.box("tip", 20, y, 920, 74, "One-liners\nAthena = serverless SQL on S3.  Redshift = warehouse.  Spectrum = Redshift reading S3.  Glue = serverless ETL + catalog.  EMR = big data cluster.\n"
+          "Lake Formation = governed data lake.  OpenSearch = search.  QuickSight = dashboards.\nKDS / MSK = streams in.  Firehose = stream → store.  Flink = stream processing.", "exam", size=10, align="left")
+    return d
+
+
+ANALYTICS = [an_landscape, an_athena, an_redshift, an_opensearch, an_emr, an_quicksight, an_glue, an_lake_formation,
+             an_flink_msk, an_kinesis_vs_msk, an_pipeline, an_which]
+
+
 ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_assume, mfa_password,
        security_tools, shared_responsibility,
        global_infra,
@@ -2854,7 +3232,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        ec2_ips, placement_groups, eni_hibernate,
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
-       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS
 
 if __name__ == "__main__":
     force = "--force" in sys.argv
