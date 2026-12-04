@@ -233,6 +233,29 @@ DRAWIO_AWS.update({
 })
 
 
+# Monitoring, audit and performance section (18-monitoring-audit.md), stencil names checked against the aws4 set 4 Dec 2026
+DRAWIO_AWS.update({
+    "config": ("service", "config", MGMT), "trusted-advisor": ("service", "trusted_advisor", MGMT),
+    "organizations": ("service", "organizations", MGMT), "health-dashboard": ("service", "personal_health_dashboard", MGMT),
+    "cloudwatch-logs": ("resource", "cloudwatch_logs", MGMT), "cw-metrics": ("resource", "metrics", MGMT),
+    "cw-metrics-insights": ("resource", "cloudwatch_metrics_insights", MGMT),
+    "cw-synthetics": ("resource", "cloudwatch_synthetics", MGMT),
+    "cw-cross-account": ("resource", "cloudwatch_cross_account_observability", MGMT),
+    "cloudtrail-lake": ("resource", "cloudtrail_cloudtrail_lake", MGMT),
+    "event-time": ("resource", "event_time_based", APPINT), "event-pattern": ("resource", "event_event_based", APPINT),
+    "event": ("resource", "event", APPINT), "custom-event-bus": ("resource", "eventbridge_custom_event_bus_resource", APPINT),
+    "partner-event-bus": ("resource", "eventbridge_saas_partner_event_bus_resource", APPINT),
+    "schema-registry": ("resource", "eventbridge_schema_registry", APPINT), "schema": ("resource", "eventbridge_schema", APPINT),
+    "eventbridge-pipes": ("resource", "eventbridge_pipes", APPINT), "archive": ("resource", "archive", APPINT),
+    "opscenter": ("resource", "systems_manager_opscenter", MGMT),
+    "incident-manager": ("resource", "systems_manager_incident_manager", MGMT),
+    "org-account": ("resource", "organizations_account", MGMT), "ssm-automation": ("resource", "automation", MGMT),
+    "lambda-layers": ("resource", "layers", COMPUTE), "flow-logs": ("resource", "flow_logs", NETWORK),
+    "finding": ("resource", "finding", SECURITY),
+})
+PALETTE["aws-mgmt"] = ("#FDF0F6", "#E7157B")
+
+
 # draw.io's Kubernetes icons (shape=mxgraph.kubernetes.icon;prIcon=<name>): blue heptagon, white glyph.
 K8S_BLUE = "#326CE5"
 DRAWIO_K8S = {f"k8s-{n}": n for n in (
