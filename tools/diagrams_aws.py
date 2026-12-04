@@ -3487,6 +3487,446 @@ ML = [ml_landscape, ml_rekognition, ml_speech, ml_lex_connect, ml_comprehend, ml
       ml_personalize, ml_textract, ml_summary]
 
 
+def mon_landscape():
+    d = Diagram("mon-01-monitoring-landscape", 960, 392, "Monitoring and audit: CloudWatch (performance), CloudTrail (who did what), Config (compliance)")
+    cols = [
+        ("cloudwatch", "Amazon CloudWatch: is it healthy?", "aws-mgmt",
+         "• Metrics (namespaces, dimensions, custom metrics)\n• Metric Streams → Data Firehose / partners\n• Logs: groups, streams, Logs Insights,\n  export to S3, subscriptions\n"
+         "• Unified CloudWatch agent (RAM, disk, processes)\n• Alarms + composite alarms → SNS, EC2, ASG,\n  Lambda, Systems Manager\n• Network Synthetic Monitor (hybrid links)\n"
+         "• Container / Lambda / Contributor /\n  Application Insights\n• Dashboards"),
+        ("cloudtrail", "AWS CloudTrail: who did what?", "aws-mgmt",
+         "• History of API calls: Console, SDK, CLI,\n  AWS services\n• ON by default: event history = 90 days of\n  management events, per Region\n"
+         "• Trail → S3 (+ CloudWatch Logs, EventBridge)\n  for longer than 90 days; query with Athena\n• Management events (logged by default)\n• Data events (off by default, extra cost)\n"
+         "• Network activity events (VPC endpoints)\n• Insights events (unusual API call / error rate)\n• \"Resource deleted?\" → check CloudTrail first"),
+        ("config", "AWS Config: is it compliant?", "aws-mgmt",
+         "• Records resource configurations and changes\n  over time (configuration items)\n• Per-Region service; aggregator for many\n  accounts and Regions\n"
+         "• Config rules: AWS managed (hundreds) or\n  custom (Lambda or Guard policy)\n• Evaluate on change and / or periodically\n• Does NOT prevent actions (no deny)\n"
+         "• Remediation: SSM Automation documents\n• Notifications: EventBridge or SNS\n• Timeline: config + compliance + CloudTrail calls"),
+    ]
+    for i, (ic, title, p, body) in enumerate(cols):
+        x = 20 + i * 310
+        d.group(f"g{i}", x, 46, 300, 200, title, p, aws=True, icon=ic, size=12)
+        d.text(f"t{i}", x + 12, 80, 284, 162, body, size=10, align="left", valign="top")
+    d.box("eb", 20, 258, 920, 44, "Amazon EventBridge ties them together: CloudTrail API call / Config compliance change / CloudWatch alarm state → rule → Lambda, SNS, SQS, Step Functions…",
+          "aws-appint", size=10, align="left", icon="eventbridge", icon_size=28)
+    d.box("tip", 20, 312, 920, 66, "Exam one-liners\n"
+          "• \"CPU high, error rate, dashboard, alarm, logs\" → CloudWatch.   • \"Who deleted / changed it? audit API calls\" → CloudTrail.\n"
+          "• \"Is the SG open to 0.0.0.0/0 on port 22? config history, compliance\" → Config.   • \"React to an event or run on a schedule\" → EventBridge.", "exam", size=10, align="left")
+    return d
+
+
+def mon_metrics():
+    d = Diagram("mon-02-cloudwatch-metrics-streams", 960, 520, "CloudWatch Metrics: namespace → metric → dimensions → timestamped data points, and Metric Streams")
+    d.group("m", 20, 46, 450, 330, "CloudWatch Metrics", "aws-mgmt", aws=True, icon="cloudwatch", size=12)
+    rows = [("Namespace", "container for metrics: AWS/EC2, AWS/ELB, or your own"),
+            ("Metric", "the variable to monitor: CPUUtilization, NetworkIn…"),
+            ("Dimension", "attribute (InstanceId, environment…): up to 30"),
+            ("Timestamp", "every data point has one"),
+            ("Custom metric", "you publish it (PutMetricData / agent), e.g. RAM"),
+            ("Resolution", "standard = 1 min; high resolution = stored per 1 s")]
+    for i, (a, b) in enumerate(rows):
+        y = 80 + i * 40
+        d.box(f"a{i}", 34, y, 110, 36, a, "aws-mgmt", size=10, bold=True, auto_icon=False)
+        d.box(f"b{i}", 148, y, 308, 36, b, "card", size=9, align="left", auto_icon=False, bold_first=False)
+        square(d, f"a{i}", f"b{i}")
+    d.text("mx", 34, 324, 430, 48, "Retention (docs): <60 s data → 3 h · 1 min → 15 days · 5 min → 63 days\n· 1 h → 455 days (15 months).  EC2: basic = 5 min, detailed = 1 min.\nEC2 has NO memory metric by default → agent / custom metric.", size=9, align="left", valign="top")
+    d.group("s", 490, 46, 450, 330, "CloudWatch Metric Streams (near-real-time)", "aws-analytics", aws=True, size=12)
+    node(d, "cw", 510, 120, "cloudwatch", "CloudWatch\nMetrics", size=44, w=90, lsize=9)
+    node(d, "fh", 650, 120, "firehose", "Amazon Data Firehose\n(was Kinesis Data\nFirehose)", size=44, w=130, lsize=9)
+    node(d, "s3", 830, 80, "s3", "S3", size=34, w=60, lsize=9)
+    node(d, "rs", 830, 150, "redshift", "Redshift", size=34, w=70, lsize=9)
+    node(d, "os", 830, 220, "opensearch", "OpenSearch", size=34, w=80, lsize=9)
+    d.edge("cw", "fh", "stream"); d.edge("fh", "s3"); d.edge("fh", "rs"); d.edge("fh", "os")
+    d.text("st", 504, 260, 430, 112, "• 3rd parties (quick setup): Datadog, Dynatrace, Elastic, New Relic,\n  Splunk Observability Cloud, Sumo Logic\n"
+           "• Filter: up to 1000 include OR exclude filters (namespaces / metrics)\n• Output formats: JSON, OpenTelemetry 1.0.0 / 0.7.0\n"
+           "• Monitoring account can stream metrics of linked source accounts", size=9, align="left", valign="top")
+    d.box("tip", 20, 388, 920, 118, "Exam notes\n"
+          "• \"Monitor memory / disk space used on EC2\" → not a default metric → install the unified CloudWatch agent (or push a custom metric).\n"
+          "• Default EC2 metrics: CPU, network, disk (instance store), status checks.  1-minute data needs detailed monitoring (extra cost).\n"
+          "• \"Send all metrics continuously to Datadog / Splunk / S3 with low latency\" → Metric Streams (not polling GetMetricData).\n"
+          "• Dimensions separate one metric into series: same CPUUtilization metric, one series per InstanceId.\n"
+          "• High-resolution custom metrics (1 s storage) allow alarms with 10 s or 30 s periods.\n"
+          "• Dashboards: graphs of metrics (and Logs Insights queries), can include several Regions and accounts.", "exam", size=10, align="left")
+    return d
+
+
+def mon_logs():
+    d = Diagram("mon-03-cloudwatch-logs", 960, 570, "CloudWatch Logs: sources → log groups / streams → Logs Insights, export, subscriptions")
+    d.group("src", 20, 46, 220, 400, "Sources", "aws-gen", aws=True, size=12)
+    srcs = [("cli", "SDK / unified agent\n(old Logs agent deprecated)"), ("beanstalk", "Elastic Beanstalk"), ("ecs", "ECS containers"),
+            ("lambda", "Lambda function logs"), ("flow-logs", "VPC Flow Logs"), ("api-gateway", "API Gateway"),
+            ("cloudtrail", "CloudTrail (trail option)"), ("route53", "Route 53 DNS query logs")]
+    for i, (ic, lab) in enumerate(srcs):
+        row(d, f"s{i}", 28, 78 + i * 45, 206, ic, lab, h=40, isize=28, size=9)
+    d.group("cwl", 260, 46, 300, 400, "CloudWatch Logs", "aws-mgmt", aws=True, icon="cloudwatch", size=12)
+    d.box("lg", 276, 82, 268, 64, "Log group\narbitrary name, usually one per application\nretention: never expire (default) or 1 day-10 yrs", "card", size=9, align="left", auto_icon=False)
+    d.box("ls", 276, 152, 268, 48, "Log streams\ninstances / log files / containers", "card", size=9, align="left", auto_icon=False)
+    d.box("enc", 276, 206, 268, 48, "Encrypted at rest and in transit by default\noptional: your own KMS key", "aws-security", size=9, align="left", auto_icon=False)
+    d.box("cls", 276, 260, 268, 62, "Log classes: Standard (all features) or\nEssentials (was Infrequent Access): cheaper, no\nsubscription filters, metric filters, Live Tail", "yellow", size=9, align="left", auto_icon=False)
+    d.box("mf", 276, 328, 268, 48, "Metric filter → CloudWatch metric → alarm\n(e.g. count \"ERROR\" lines)", "aws-mgmt", size=9, align="left", auto_icon=False)
+    d.box("lt", 276, 382, 268, 48, "Live Tail: watch new events as they arrive\n(the real-time view)", "card", size=9, align="left", auto_icon=False)
+    square(d, "lg", "ls", "enc", "cls", "mf", "lt")
+    d.group("dst", 580, 46, 360, 400, "Where logs go", "aws-analytics", aws=True, size=12)
+    node(d, "ins", 600, 82, "cw-metrics-insights", "Logs Insights\nquery engine (not real time)", size=36, w=160, lsize=9)
+    node(d, "x3", 790, 82, "s3", "S3 export\nCreateExportTask, up to 12 h", size=36, w=160, lsize=9)
+    d.text("subt", 596, 160, 340, 18, "Subscription filter (max 2 per log group) → real time:", size=9, bold=True, align="left")
+    node(d, "kds", 600, 186, "kinesis-data-streams", "Kinesis Data\nStreams", size=36, w=90, lsize=9)
+    node(d, "kdf", 700, 186, "firehose", "Data Firehose\n(near real time)", size=36, w=100, lsize=9)
+    node(d, "lam", 810, 186, "lambda", "Lambda", size=36, w=70, lsize=9)
+    node(d, "os", 880, 186, "opensearch", "OpenSearch\n(via Lambda)", size=36, w=80, lsize=9)
+    d.text("dt", 596, 270, 340, 170, "Course list \"CloudWatch Logs can send logs to\":\nS3 (export), Kinesis Data Streams, Data Firehose,\nLambda, OpenSearch.\n\n"
+           "Docs: Firehose can deliver on to S3, OpenSearch,\nRedshift, Splunk… Console's \"OpenSearch\" option\ncreates a Lambda subscription.\n"
+           "Export: SSE-S3 or SSE-KMS buckets; tasks time out\nafter 24 h; AWS says don't use repeated export as a\ncontinuous archive → use subscriptions.", size=9, align="left", valign="top")
+    d.edge("lg", "ins")
+    d.box("tip", 20, 458, 920, 98, "Exam notes\n"
+          "• \"Search / count ERROR lines, find an IP, top 10 by field\" → Logs Insights (QL, OpenSearch PPL or SQL; 60-min timeout; save + add to dashboards).\n"
+          "• \"Logs to S3 in (near) real time\" → subscription filter → Data Firehose → S3.  \"Batch copy of old logs to S3\" → export task (not real time, up to 12 h).\n"
+          "• \"Alarm when the word ERROR appears more than 10 times / min\" → metric filter + alarm (or a log alarm).\n"
+          "• EC2 sends NO logs by default: install the CloudWatch agent + IAM role with CloudWatch Logs permissions (works on-premises too).\n"
+          "• Lowest-cost log storage you only query with Logs Insights → Essentials (Infrequent Access) log class.", "exam", size=10, align="left")
+    return d
+
+
+def mon_logs_aggregation():
+    d = Diagram("mon-04-logs-aggregation-cross-account", 960, 620, "CloudWatch Logs: multi-account / multi-Region aggregation and cross-account subscriptions")
+    d.group("agg", 20, 46, 920, 200, "Aggregation (course pattern): every account / Region → one central stream → S3", "aws-mgmt", aws=True, size=12)
+    for i, lab in enumerate(["Account A · Region 1", "Account B · Region 2", "Account B · Region 3"]):
+        y = 82 + i * 52
+        d.box(f"a{i}", 34, y, 180, 44, lab, "card", size=9, auto_icon=False)
+        d.icon(f"l{i}", 230, y + 4, "cloudwatch-logs", 36)
+        d.box(f"f{i}", 290, y + 6, 120, 32, "Subscription filter", "aws-mgmt", size=9, auto_icon=False)
+        square(d, f"a{i}", f"f{i}")
+        d.edge(f"l{i}", f"f{i}")
+    node(d, "kds", 520, 120, "kinesis-data-streams", "Kinesis Data Streams\n(central account)", size=44, w=140, lsize=9)
+    node(d, "kdf", 680, 120, "firehose", "Data Firehose\n(near real time)", size=44, w=120, lsize=9)
+    node(d, "s3", 840, 120, "s3", "Amazon S3", size=44, w=90, lsize=9)
+    for i in range(3):
+        d.edge(f"f{i}", "kds")
+    d.edge("kds", "kdf"); d.edge("kdf", "s3")
+    d.group("xa", 20, 258, 920, 210, "Cross-account subscription (course + docs)", "aws-security", aws=True, size=12)
+    d.box("snd", 34, 290, 300, 30, "Sender account (111111111111)", "card", size=10, bold=True, auto_icon=False)
+    d.box("rcv", 360, 290, 566, 30, "Recipient account (999999999999)", "card", size=10, bold=True, auto_icon=False)
+    square(d, "snd", "rcv")
+    node(d, "xl", 50, 336, "cloudwatch-logs", "CloudWatch Logs", size=40, w=110, lsize=9)
+    d.box("xf", 170, 340, 140, 36, "Subscription filter", "aws-mgmt", size=9, auto_icon=False)
+    d.box("xd", 380, 334, 160, 48, "Subscription destination\n+ destination access policy\n(allows the sender account)", "yellow", size=9, auto_icon=False)
+    node(d, "xr", 580, 336, "iam-role", "IAM role\n(cross-account,\nassumed by CW Logs)", size=40, w=120, lsize=9)
+    node(d, "xk", 760, 336, "kinesis-data-streams", "Kinesis Data Streams\n(RecipientStream)\nrole allows PutRecord", size=40, w=150, lsize=9)
+    square(d, "xf", "xd")
+    d.edge("xl", "xf"); d.edge("xf", "xd", "logs"); d.edge("xd", "xr"); d.edge("xr", "xk", "PutRecord")
+    d.text("xn", 34, 420, 900, 44, "Docs: cross-account destinations = Kinesis Data Streams, Data Firehose or Lambda.  The log group and the destination must be in the same Region,\n"
+           "but the stream / function behind the destination can be in another Region.  Up to 2 subscription filters per log group (account-level filters also exist).", size=9, align="left", valign="top")
+    d.box("new", 20, 480, 920, 56, "Newer (docs): Cross-account cross-Region log CENTRALIZATION.  With AWS Organizations (trusted access for CloudWatch), centralization rules copy NEW log data\n"
+          "from member accounts into one central account; primary destination Region + optional backup Region; old (historical) logs are not copied.  No Kinesis to build.", "aws-mgmt", size=9, align="left", icon="organizations", icon_size=28)
+    d.box("tip", 20, 546, 920, 60, "Exam: \"centralize logs from all accounts and Regions in near real time\" → subscription filters → Kinesis Data Streams → Data Firehose → S3 (course),\n"
+          "or CloudWatch Logs centralization with Organizations (newer).  \"Query logs of many accounts in one place\" → cross-account observability + Logs Insights.", "exam", size=10, align="left")
+    return d
+
+
+def mon_agent():
+    d = Diagram("mon-05-cloudwatch-agent", 960, 560, "CloudWatch Logs for EC2: the unified CloudWatch agent (old Logs agent is deprecated)")
+    d.group("ec2", 20, 46, 160, 200, "Servers + agent", "aws-compute", aws=True, size=12)
+    node(d, "ag", 78, 76, "ec2-instance", "EC2 instance\n+ CloudWatch agent", size=44, w=150, lsize=9)
+    node(d, "on", 78, 160, "server", "On-premises server\n+ CloudWatch agent", size=44, w=150, lsize=9)
+    node(d, "cwl", 420, 60, "cloudwatch-logs", "CloudWatch Logs\n(log files)", size=40, w=120, lsize=9)
+    node(d, "cwm", 420, 150, "cw-metrics", "CloudWatch Metrics\n(CWAgent namespace)", size=40, w=140, lsize=9)
+    node(d, "ps", 290, 178, "parameter-store", "SSM Parameter Store\n(central agent config)", size=36, w=150, lsize=9)
+    d.edge("ag", "cwl"); d.edge("ag", "cwm"); d.edge("on", "cwl"); d.edge("on", "cwm")
+    d.edge("ps", "on", "config", dashed=True)
+    d.text("iam", 530, 56, 160, 190, "Needs: IAM role (EC2)\nor IAM credentials\n(on-prem) allowing\nCloudWatch + Logs\n(policy CloudWatch-\nAgentServerPolicy).\n\n"
+           "By default NO logs\nleave EC2.\nThe agent runs on\non-premises servers too.", size=9, align="left", valign="top")
+    d.group("old", 700, 46, 240, 200, "Agents compared", "aws-gen", aws=True, size=12)
+    d.box("o1", 712, 80, 216, 70, "CloudWatch Logs agent (old)\nlogs only → CloudWatch Logs\nDocs: DEPRECATED, no longer\nsupported", "red", size=9, align="left", auto_icon=False)
+    d.box("o2", 712, 156, 216, 80, "Unified CloudWatch agent\nlogs + system metrics (RAM,\nprocesses, swap…), Linux +\nWindows, config in SSM", "green", size=9, align="left", auto_icon=False)
+    square(d, "o1", "o2")
+    d.group("met", 20, 258, 920, 190, "Unified agent metrics (collected directly on the Linux server / EC2 instance)", "aws-mgmt", aws=True, size=12)
+    mets = [("CPU", "active, guest, idle, system,\nuser, steal"), ("Disk", "free, used, total; Disk IO:\nwrites, reads, bytes, iops"),
+            ("RAM", "free, inactive, used,\ntotal, cached"), ("Netstat", "number of TCP and UDP\nconnections, packets, bytes"),
+            ("Processes", "total, dead, blocked, idle,\nrunning, sleep"), ("Swap space", "free, used, used %")]
+    for i, (a, b) in enumerate(mets):
+        x = 34 + (i % 3) * 300
+        y = 292 + (i // 3) * 74
+        d.box(f"ma{i}", x, y, 90, 66, a, "aws-mgmt", size=10, bold=True, auto_icon=False)
+        d.box(f"mb{i}", x + 92, y, 196, 66, b, "card", size=9, align="left", auto_icon=False, bold_first=False)
+        square(d, f"ma{i}", f"mb{i}")
+    d.box("tip", 20, 460, 920, 86, "Exam notes\n"
+          "• Out-of-the-box EC2 metrics are high level: CPU, network, disk (instance store), status checks.  RAM, disk space used, processes → unified agent.\n"
+          "• \"Push application log files from EC2 / on-prem to CloudWatch\" → unified CloudWatch agent + IAM permissions.\n"
+          "• \"Manage the agent config for 500 instances centrally\" → store the agent config in SSM Parameter Store.", "exam", size=10, align="left")
+    return d
+
+
+def mon_alarms():
+    d = Diagram("mon-06-cloudwatch-alarms", 960, 620, "CloudWatch Alarms: states, targets, composite alarms, log-based alarms")
+    d.group("st", 20, 46, 300, 240, "Alarm on ONE metric", "aws-mgmt", aws=True, icon="cloudwatch", size=12)
+    for i, (s, c, t) in enumerate([("OK", "green", "metric within threshold"), ("ALARM", "red", "threshold breached"),
+                                   ("INSUFFICIENT_DATA", "gray", "not enough data yet")]):
+        d.box(f"s{i}", 34, 82 + i * 40, 140, 34, s, c, size=10, bold=True, auto_icon=False)
+        d.text(f"st{i}", 180, 82 + i * 40, 136, 34, t, size=9, align="left")
+        square(d, f"s{i}")
+    d.text("per", 34, 206, 284, 76, "• Period = seconds to evaluate the metric\n  high-res: 10 s or 30 s, else multiples of 60 s\n• Evaluation periods + datapoints to alarm (M of N)\n"
+           "• Statistic: average, max, min, sum, percentile, %…", size=9, align="left", valign="top")
+    d.group("tg", 340, 46, 600, 240, "Alarm targets (actions)", "aws-compute", aws=True, size=12)
+    tg = [("ec2-instance", "EC2: stop, terminate,\nreboot, recover"), ("ec2-autoscaling", "Auto Scaling\naction"),
+          ("sns", "SNS notification\n(then almost anything)"), ("lambda", "Lambda (direct,\ndocs; newer)"),
+          ("opscenter", "SSM OpsItem /\nIncident Manager")]
+    for i, (ic, lab) in enumerate(tg):
+        node(d, f"t{i}", 370 + i * 114, 92, ic, lab, size=44, w=112, lsize=9)
+    d.text("tgn", 354, 190, 580, 90, "Course: EC2 actions, Auto Scaling (ASG or Application Auto Scaling), SNS.\nDocs also list Lambda, Systems Manager OpsItems and incidents, and CloudWatch\ninvestigations.  Alarm state changes also go to EventBridge.\n"
+           "Missing data handling: missing (default), notBreaching, breaching, ignore.", size=9, align="left", valign="top")
+    d.group("cp", 20, 298, 460, 200, "Composite alarm: watches the STATES of other alarms", "aws-mgmt", aws=True, size=12)
+    node(d, "e1", 40, 340, "ec2-instance", "EC2 instance", size=40, w=90, lsize=9)
+    d.box("aa", 150, 330, 110, 30, "Alarm A: CPU", "card", size=9, auto_icon=False)
+    d.box("ab", 150, 380, 110, 30, "Alarm B: IOPS", "card", size=9, auto_icon=False)
+    d.box("ca", 290, 350, 90, 40, "Composite\nA AND B", "red", size=9, auto_icon=False)
+    node(d, "csn", 410, 350, "sns", "SNS", size=36, w=60, lsize=9)
+    square(d, "aa", "ab", "ca")
+    d.edge("e1", "aa", dashed=True); d.edge("e1", "ab", dashed=True); d.edge("aa", "ca"); d.edge("ab", "ca"); d.edge("ca", "csn")
+    d.text("cpn", 34, 424, 440, 70, "• AND, OR (+ docs: NOT, AT_LEAST); up to 100 underlying alarms\n• Reduces \"alarm noise\": page only when CPU AND IOPS are high\n"
+           "• Actions: SNS, Lambda, OpsItems, incidents. NOT EC2 or Auto Scaling", size=9, align="left", valign="top")
+    d.group("lg", 500, 298, 440, 200, "Alarm from logs + testing", "aws-appint", aws=True, size=12)
+    node(d, "l1", 520, 340, "cloudwatch-logs", "CW Logs", size=36, w=70, lsize=9)
+    d.box("l2", 600, 340, 110, 36, "Metric filter", "aws-mgmt", size=9, auto_icon=False)
+    node(d, "l3", 730, 340, "cw-alarm", "CW Alarm", size=36, w=70, lsize=9)
+    node(d, "l4", 850, 340, "sns", "SNS", size=36, w=60, lsize=9)
+    square(d, "l2")
+    d.edge("l1", "l2"); d.edge("l2", "l3"); d.edge("l3", "l4", "alert")
+    d.text("lgn", 514, 404, 420, 90, "Test the alarm + notification with the CLI:\naws cloudwatch set-alarm-state --alarm-name \"myalarm\"\n  --state-value ALARM --state-reason \"testing purposes\"\n"
+           "Docs: lasts only until the next evaluation.  Newer: log alarms\nrun a scheduled Logs Insights query (no metric filter).", size=9, align="left", valign="top")
+    d.box("tip", 20, 510, 920, 96, "Exam notes\n"
+          "• \"Notify the team when CPU > 80% for 5 minutes\" → CloudWatch alarm → SNS.  \"Scale out on queue depth\" → alarm → Auto Scaling policy.\n"
+          "• \"Too many alerts, page only when several conditions are true\" → composite alarm.\n"
+          "• \"Alarm on a pattern in application logs\" → metric filter (or log alarm) + alarm.\n"
+          "• \"Automatically recover an EC2 instance on hardware failure\" → alarm on StatusCheckFailed_System with the recover action (next diagram).\n"
+          "• \"Test that the alarm pages us\" → set-alarm-state to ALARM.", "exam", size=10, align="left")
+    return d
+
+
+def mon_ec2_recovery():
+    d = Diagram("mon-07-ec2-instance-recovery", 960, 470, "EC2 instance recovery: status checks → CloudWatch alarm → recover (same IPs, metadata, placement)")
+    d.group("sc", 20, 46, 400, 220, "EC2 status checks", "aws-compute", aws=True, size=12)
+    chk = [("Instance status", "checks the EC2 VM (OS / network config)\nStatusCheckFailed_Instance"),
+           ("System status", "checks the underlying AWS hardware / host\nStatusCheckFailed_System"),
+           ("Attached EBS", "checks attached EBS volumes are reachable\nStatusCheckFailed_AttachedEBS")]
+    for i, (a, b) in enumerate(chk):
+        d.box(f"ca{i}", 34, 82 + i * 60, 120, 54, a, "aws-compute", size=10, bold=True, auto_icon=False)
+        d.box(f"cb{i}", 156, 82 + i * 60, 250, 54, b, "card", size=9, align="left", auto_icon=False, bold_first=False)
+        square(d, f"ca{i}", f"cb{i}")
+    d.group("fl", 440, 46, 500, 220, "Recovery flow (course)", "aws-mgmt", aws=True, size=12)
+    node(d, "i", 460, 100, "ec2-instance", "EC2 instance", size=44, w=90, lsize=9)
+    node(d, "a", 620, 100, "cw-alarm", "CloudWatch alarm\nStatusCheckFailed_System", size=44, w=150, lsize=9)
+    node(d, "s", 840, 100, "sns-topic", "SNS topic\n(alert)", size=44, w=90, lsize=9)
+    d.edge("i", "a", "monitor"); d.edge("a", "s", "alert"); d.edge("a", "i", "recover", dashed=True, points=[(642, 200), (482, 200)])
+    d.box("kept", 20, 280, 460, 100, "Kept after recovery (docs)\n• same instance ID, private IP addresses, Elastic IP addresses,\n  all instance metadata, public IPv4 address\n"
+          "• same placement group (course)", "green", size=10, align="left", auto_icon=False)
+    d.box("lost", 490, 280, 450, 100, "Lost / limits (docs)\n• data in RAM and on instance store volumes is lost\n• recover action only with StatusCheckFailed_System\n"
+          "• not for instances in an Auto Scaling group (ASG replaces them)\n  or on Dedicated Hosts; terminated instances can't be recovered", "red", size=10, align="left", auto_icon=False)
+    d.box("tip", 20, 392, 920, 64, "Exam: \"keep the same IP / instance ID after a hardware failure\" → CloudWatch alarm on StatusCheckFailed_System + recover action.\n"
+          "Many current instance types also have simplified automatic recovery turned on by default.  An instance in an ASG is replaced, not recovered.", "exam", size=10, align="left")
+    return d
+
+
+def mon_nsm():
+    d = Diagram("mon-08-network-synthetic-monitor", 960, 460, "Network Synthetic Monitor: probe hybrid links (Direct Connect / VPN), no agent")
+    d.group("aws", 20, 46, 440, 250, "AWS Cloud", "aws-gen", aws=True, icon="aws-cloud", size=12)
+    d.group("sub", 40, 120, 200, 160, "Private subnet", "aws-private", aws=True, icon="private-subnet", size=11)
+    node(d, "ec2", 100, 176, "ec2-instance", "EC2 instance\n(probe source)", size=44, w=110, lsize=9)
+    node(d, "cwm", 300, 84, "cw-metrics", "CloudWatch Metrics\npacket loss, round-trip\ntime, health indicator", size=44, w=140, lsize=9)
+    d.edge("ec2", "cwm", "publish")
+    node(d, "dx", 520, 150, "direct-connect", "Direct Connect\nconnection", size=40, w=110, lsize=9)
+    node(d, "vpn", 520, 214, "site-to-site-vpn", "Site-to-Site VPN\nconnection", size=40, w=110, lsize=9)
+    d.group("dc", 680, 46, 260, 250, "Corporate data center", "aws-gen", aws=True, size=12)
+    node(d, "srv", 780, 150, "server", "On-premises\ndestination\n(IPv4 or IPv6)", size=44, w=110, lsize=9)
+    d.edge("ec2", "dx", "ICMP / TCP probes"); d.edge("ec2", "vpn"); d.edge("dx", "srv"); d.edge("vpn", "srv")
+    d.box("f", 20, 310, 920, 76, "• Monitors and detects network issues between apps hosted on AWS and your on-premises data center: performance degradation\n"
+          "  (packet loss, latency; course also says jitter).  • No agents to install on monitored resources.  • ICMP or TCP probes to IPv4 / IPv6 on-prem destinations\n"
+          "  (docs: not both IPv4 and IPv6 in one monitor).  • Aggregation every 30 or 60 s.  • Network Health Indicator: 0 or 100, tells you if AWS's network is at fault.", "card", size=9, align="left", auto_icon=False)
+    d.box("tip", 20, 398, 920, 48, "Exam: \"detect packet loss / latency on our Direct Connect or VPN link to the data center, without agents\" → CloudWatch Network Synthetic Monitor.\n"
+          "(Internet-facing user experience = Internet Monitor / Synthetics canaries, different features.)", "exam", size=10, align="left")
+    return d
+
+
+def mon_eventbridge():
+    d = Diagram("mon-09-eventbridge", 960, 660, "Amazon EventBridge (formerly CloudWatch Events): sources → event bus → rules → targets")
+    d.group("src", 20, 46, 250, 330, "Example sources", "aws-gen", aws=True, size=12)
+    srcs = [("ec2-instance", "EC2 instance (ex: start)"), ("codebuild" if False else "cli", "CodeBuild (ex: failed build)"),
+            ("s3", "S3 event (ex: upload object)"), ("trusted-advisor", "Trusted Advisor (new finding)"),
+            ("cloudtrail", "CloudTrail (any API call)"), ("event-time", "Schedule / cron (every 4 h)")]
+    for i, (ic, lab) in enumerate(srcs):
+        row(d, f"s{i}", 28, 80 + i * 48, 236, ic, lab, h=42, isize=30, size=9)
+    d.group("bus", 290, 46, 330, 330, "Amazon EventBridge", "aws-appint", aws=True, icon="eventbridge", size=12)
+    for i, (ic, lab) in enumerate([("event-bus", "Default event bus\nAWS services"), ("partner-event-bus", "Partner event bus\nSaaS partners"),
+                                   ("custom-event-bus", "Custom event bus\nyour apps")]):
+        node(d, f"b{i}", 316 + i * 100, 84, ic, lab, size=40, w=100, lsize=9)
+    d.box("rule", 306, 166, 298, 78, "Rule = event pattern (filter) or schedule\nJSON event: {\"version\":\"0\", \"id\":…,\n\"detail-type\": \"EC2 Instance State-change\nNotification\", …}", "card", size=9, align="left", icon="eventbridge-rule", icon_size=28)
+    d.text("bn", 306, 248, 306, 124, "• Up to 5 targets per rule (docs)\n• Archive events (all or a pattern), keep\n  indefinitely or N days → REPLAY them\n"
+           "• Schema registry: infers the event schema,\n  generates code bindings; versioned\n• Resource-based policy: other accounts /\n  Regions can PutEvents to the bus", size=9, align="left", valign="top")
+    square(d, "rule")
+    d.group("tg", 640, 46, 300, 330, "Example destinations", "aws-compute", aws=True, size=12)
+    tgs = [("lambda", "Compute: Lambda, AWS Batch, ECS task"), ("sqs", "Integration: SQS, SNS, Kinesis Data Streams"),
+           ("step-functions", "Orchestration: Step Functions,\nCodePipeline, CodeBuild"), ("ssm", "Maintenance: SSM, EC2 actions"),
+           ("event-bus", "Another event bus (other account\nor Region), API destinations")]
+    for i, (ic, lab) in enumerate(tgs):
+        row(d, f"t{i}", 648, 80 + i * 56, 286, ic, lab, h=50, isize=30, size=9)
+    d.edge("b0", "rule"); d.edge("rule", "t1")
+    d.group("ex", 20, 388, 920, 160, "Patterns from the course", "aws-security", aws=True, size=12)
+    flows = [[("user", "IAM root user\nsign-in event"), ("eventbridge", "EventBridge\nrule"), ("sns", "SNS topic\n→ email")],
+             [("dynamodb", "DynamoDB\nDeleteTable call"), ("cloudtrail", "CloudTrail\n(logs API call)"), ("eventbridge", "EventBridge\n(event)"), ("sns", "SNS (alert)")],
+             [("event-time", "Every hour"), ("eventbridge", "EventBridge\nschedule"), ("lambda", "Lambda\n(script)")]]
+    x0 = [34, 330, 690]
+    for f, flow in enumerate(flows):
+        for j, (ic, lab) in enumerate(flow):
+            node(d, f"f{f}{j}", x0[f] + j * 78, 424, ic, lab, size=36, w=84, lsize=8)
+            if j:
+                d.edge(f"f{f}{j-1}", f"f{f}{j}")
+    d.text("exn", 34, 500, 900, 44, "CloudTrail + EventBridge also catches AssumeRole (IAM) or AuthorizeSecurityGroupIngress (someone edits SG inbound rules) → SNS.\n"
+           "Central account: resource-based policy lets every account in the Organization send events to one bus (aggregate all events in one account / Region).", size=9, align="left", valign="top")
+    d.box("tip", 20, 560, 920, 86, "Docs (newer than the course)\n"
+          "• \"Scheduled rules are a legacy feature\" → AWS recommends EventBridge Scheduler (one-time, rate, cron, time zones, flexible windows, retries).\n"
+          "• EventBridge Pipes: point-to-point, one source → optional filter / enrich → one target.\n"
+          "• Archive retention: indefinite or a number of days, filtered by an event pattern; replay sends archived events back to the bus.\n"
+          "• Exam: \"react when X happens in AWS\" → EventBridge rule.  \"Run a Lambda every hour, serverless cron\" → EventBridge (Scheduler).", "exam", size=10, align="left")
+    return d
+
+
+def mon_insights():
+    d = Diagram("mon-10-cloudwatch-insights", 960, 432, "CloudWatch Insights: Container, Lambda, Contributor and Application Insights")
+    cards = [("ecs", "Container Insights", "aws-compute",
+              "Metrics AND logs from containers:\n• ECS, EKS, Kubernetes on EC2,\n  Fargate (ECS and EKS)\n• EKS / Kubernetes: a containerized\n  CloudWatch agent discovers\n  containers (docs: CloudWatch\n  Observability EKS add-on or Helm)\n• Enhanced observability: detailed\n  metrics, per-observation pricing"),
+             ("lambda", "Lambda Insights", "aws-compute",
+              "Monitoring + troubleshooting for\nserverless apps on Lambda:\n• system-level metrics: CPU time,\n  memory, disk, network\n• diagnostics: cold starts, Lambda\n  worker shutdowns\n• provided as a Lambda LAYER\n  (CloudWatch Lambda extension)"),
+             ("cw-metrics-insights", "Contributor Insights", "aws-mgmt",
+              "Analyze log data → time series\nof contributors:\n• top-N contributors, number of\n  unique contributors, their usage\n• find top talkers, bad hosts,\n  heaviest network users, URLs\n  with most errors\n• any AWS-generated logs (VPC Flow\n  Logs, DNS…); sample + built-in rules"),
+             ("sagemaker", "Application Insights", "aws-ml",
+              "Automated dashboards that show\npotential problems:\n• apps on EC2 with select technologies\n  (Java, .NET, IIS, SQL Server, SAP…)\n• + EBS, RDS, ELB, ASG, Lambda, SQS,\n  DynamoDB, S3, ECS, EKS, SNS…\n• powered by SageMaker (ML)\n• findings → EventBridge + SSM OpsCenter")]
+    for i, (ic, title, p, body) in enumerate(cards):
+        x = 20 + i * 232
+        d.group(f"g{i}", x, 46, 224, 220, title, p, aws=True, size=12)
+        node(d, f"n{i}", x + 90, 80, ic, "", size=44)
+        d.text(f"t{i}", x + 8, 132, 212, 210, body, size=9, align="left", valign="top")
+    d.box("ex", 20, 278, 920, 44, "Contributor Insights example (course): VPC Flow Logs → CloudWatch Logs → Contributor Insights rule → \"Top-10 IP addresses\" sending traffic.",
+          "card", size=10, align="left", icon="flow-logs", icon_size=28)
+    d.box("tip", 20, 332, 920, 86, "Exam one-liners\n"
+          "• \"Metrics and logs for ECS / EKS containers, pods, tasks\" → Container Insights.   • \"Cold starts, memory of Lambda functions\" → Lambda Insights.\n"
+          "• \"Which IP / user / URL causes the most traffic or errors (top-N)\" → Contributor Insights.\n"
+          "• \"Automatic dashboards to troubleshoot a .NET / SQL Server app and its AWS resources\" → Application Insights.\n"
+          "• Docs list more Insights today: Database Insights, SageMaker AI Insights (not in the course).", "exam", size=10, align="left")
+    return d
+
+
+def mon_cloudtrail():
+    d = Diagram("mon-11-cloudtrail", 960, 640, "AWS CloudTrail: governance, compliance and audit of every API call in your account")
+    d.group("who", 20, 46, 200, 260, "Who calls the APIs", "aws-gen", aws=True, size=12)
+    for i, (ic, lab) in enumerate([("users", "IAM users & roles"), ("client", "Console"), ("cli", "CLI"), ("generic-app", "SDK"), ("lambda", "AWS services")]):
+        row(d, f"w{i}", 28, 80 + i * 44, 186, ic, lab, h=40, isize=28, size=10)
+    d.group("ct", 240, 46, 330, 260, "AWS CloudTrail", "aws-mgmt", aws=True, icon="cloudtrail", size=12)
+    d.box("eh", 256, 82, 298, 60, "Event history: ON by default, free\nlast 90 days of MANAGEMENT events, per Region\n(no data, Insights or network activity events)", "green", size=9, align="left", auto_icon=False)
+    d.box("tr", 256, 150, 298, 74, "Trail: All Regions (console default) or one Region\n(single-Region only via CLI / API)\nOrganization trail: all accounts\nlog file integrity validation", "card", size=9, align="left", auto_icon=False)
+    d.text("ctn", 256, 230, 300, 72, "• Logs delivered about 5 min after the call (avg)\n• Global service events (IAM, STS, CloudFront)\n  are recorded in us-east-1\n• Resource deleted? investigate CloudTrail first!", size=9, align="left", valign="top")
+    square(d, "eh", "tr")
+    d.group("dst", 590, 46, 350, 260, "Where a trail sends events", "aws-analytics", aws=True, size=12)
+    node(d, "s3", 610, 86, "s3", "S3 bucket\nlong-term retention", size=40, w=110, lsize=9)
+    node(d, "ath", 740, 86, "athena", "Athena\nanalyze in S3", size=40, w=90, lsize=9)
+    node(d, "cwl", 850, 86, "cloudwatch-logs", "CloudWatch Logs\n(metric filters,\nalarms)", size=40, w=110, lsize=9)
+    node(d, "eb", 640, 196, "eventbridge", "EventBridge\n(react to API calls)", size=40, w=120, lsize=9)
+    node(d, "lake", 800, 196, "cloudtrail-lake", "CloudTrail Lake (SQL)\nclosed to new\ncustomers 31 May 2026", size=40, w=140, lsize=9)
+    d.edge("s3", "ath", "analyze")
+    d.edge("tr", "s3")
+    d.group("ev", 20, 318, 920, 160, "CloudTrail event types", "aws-mgmt", aws=True, size=12)
+    evs = [("Management events", "green", "operations on resources (control plane)\n• IAM AttachRolePolicy (configure security)\n• EC2 CreateSubnet (routing rules)\n• CloudTrail CreateTrail (set up logging)\n• logged by default; separate READ vs WRITE"),
+           ("Data events", "yellow", "high-volume operations INSIDE resources\n• S3 object-level: GetObject, PutObject,\n  DeleteObject (read vs write)\n• Lambda Invoke; DynamoDB, SNS Publish…\n• NOT logged by default; extra charge"),
+           ("Network activity events", "blue", "newer (docs, not in the course)\n• API calls made through YOUR VPC\n  endpoints from a private VPC\n• for VPC endpoint owners: see who uses\n  (or is denied on) the endpoint\n• not logged by default; extra charge"),
+           ("Insights events", "purple", "detect UNUSUAL activity:\n• inaccurate resource provisioning, hitting\n  service limits, bursts of IAM actions,\n  gaps in periodic maintenance\n• baseline from normal management events\n• off by default; charged")]
+    for i, (t, c, b) in enumerate(evs):
+        x = 34 + i * 226
+        d.box(f"et{i}", x, 352, 218, 30, t, c, size=10, bold=True, auto_icon=False)
+        d.text(f"eb{i}", x + 2, 388, 218, 140, b, size=9, align="left", valign="top")
+        square(d, f"et{i}")
+    d.group("ins", 20, 490, 460, 136, "CloudTrail Insights flow", "aws-security", aws=True, size=12)
+    d.box("me", 34, 530, 110, 40, "Management\nevents", "card", size=9, auto_icon=False)
+    node(d, "ci", 170, 528, "cloudtrail", "CloudTrail Insights\ncontinuous analysis", size=40, w=120, lsize=9)
+    d.box("ie", 300, 530, 80, 40, "Insights\nevents", "purple", size=9, auto_icon=False)
+    d.text("io", 388, 522, 90, 70, "→ console\n→ S3 bucket\n→ EventBridge\n  event", size=9, align="left", valign="top")
+    square(d, "me", "ie")
+    d.edge("me", "ci"); d.edge("ci", "ie", "generate")
+    d.text("ion", 34, 590, 440, 34, "Docs: two types, API call rate (write management APIs) and\nAPI error rate (read + write management APIs).", size=9, align="left", valign="top")
+    d.box("tip", 490, 490, 450, 136, "Exam notes\n• \"Who terminated / deleted / changed X?\" → CloudTrail.\n• \"Keep API logs > 90 days and query them\" → trail\n  → S3 → Athena.\n"
+          "• \"Alert when the root user signs in / SG is changed\"\n  → CloudTrail + EventBridge → SNS.\n• \"Audit S3 object reads\" → enable data events.\n• \"Unusual burst of API calls\" → CloudTrail Insights.", "exam", size=10, align="left")
+    return d
+
+
+def mon_config():
+    d = Diagram("mon-12-aws-config", 960, 654, "AWS Config: record configurations, evaluate rules, remediate and notify")
+    d.group("rec", 20, 46, 300, 300, "AWS Config: recording", "aws-mgmt", aws=True, icon="config", size=12)
+    d.text("rt", 34, 82, 280, 260, "• Auditing and recording COMPLIANCE of\n  your AWS resources\n• Records configurations + changes over time\n"
+           "• Questions it answers:\n  – unrestricted SSH in my security groups?\n  – any bucket with public access?\n  – how has my ALB config changed?\n"
+           "• Alerts (SNS) for any change\n• Per-Region service; aggregate across\n  Regions and accounts (aggregator, read-only,\n  no extra cost, works with Organizations)\n"
+           "• Configuration data → S3 (query with Athena)\n• Per resource: compliance over time,\n  configuration over time, CloudTrail API\n  calls over time", size=9, align="left", valign="top")
+    d.group("rul", 340, 46, 600, 300, "Config rules", "aws-security", aws=True, size=12)
+    d.box("r1", 356, 82, 280, 60, "AWS managed rules\ncourse: \"over 75\"; docs list today: several\nhundred (365+ counted)", "card", size=9, align="left", auto_icon=False)
+    d.box("r2", 356, 148, 280, 76, "Custom rules\n• Custom Lambda rules (course: \"must be\n  defined in Lambda\")\n• Custom Policy rules in CloudFormation Guard", "card", size=9, align="left", auto_icon=False)
+    d.box("r3", 356, 230, 280, 60, "Examples (custom)\n• is each EBS disk of type gp2?\n• is each EC2 instance t2.micro?", "card", size=9, align="left", auto_icon=False)
+    d.box("r4", 646, 82, 280, 76, "Triggers\n• on each configuration change\n• and / or periodic: 1, 3, 6, 12 or 24 h\n• modes: detective, proactive (docs)", "card", size=9, align="left", auto_icon=False)
+    d.box("r5", 646, 164, 280, 46, "Config rules do NOT prevent actions\n(no deny). Use SCPs / IAM to block.", "red", size=9, align="left", auto_icon=False)
+    d.box("r6", 646, 216, 280, 120, "Pricing (no free tier)\n• $0.003 per configuration item recorded\n  (continuous recording) per Region\n• docs: $0.012 per periodic config item\n"
+          "• $0.001 per rule evaluation (first 100,000;\n  lower tiers above)\n• conformance packs priced per evaluation", "yellow", size=9, align="left", auto_icon=False)
+    d.text("rx", 356, 298, 280, 40, "Docs examples vary by Region; prices are us-east-1.", size=8, align="left", valign="top")
+    square(d, "r1", "r2", "r3", "r4", "r5", "r6")
+    d.group("rem", 20, 358, 460, 170, "Remediation (SSM Automation documents)", "aws-compute", aws=True, size=12)
+    node(d, "k", 40, 400, "iam-permissions", "IAM access key\nexpired\n(NON_COMPLIANT)", size=40, w=110, lsize=9)
+    node(d, "c", 180, 400, "config", "AWS Config\nmonitor", size=40, w=90, lsize=9)
+    node(d, "a", 330, 400, "ssm-automation", "Auto-remediation action\nAWSConfigRemediation-\nRevokeUnusedIAMUserCredentials\nretries: 5", size=40, w=170, lsize=8)
+    d.edge("k", "c"); d.edge("c", "a", "trigger"); d.edge("a", "k", "deactivate", dashed=True, points=[(350, 506), (30, 506), (30, 420)])
+    d.group("not", 500, 358, 440, 170, "Notifications", "aws-appint", aws=True, size=12)
+    node(d, "nc", 520, 400, "config", "AWS Config", size=36, w=80, lsize=9)
+    node(d, "ne", 640, 400, "eventbridge", "EventBridge\nNON_COMPLIANT", size=36, w=100, lsize=9)
+    node(d, "nl", 770, 384, "lambda", "", size=28)
+    node(d, "ns", 820, 384, "sns", "", size=28)
+    node(d, "nq", 870, 384, "sqs", "", size=28)
+    node(d, "nn", 640, 470, "sns", "SNS: ALL events (config\nchanges + compliance)", size=30, w=150, lsize=8)
+    d.edge("nc", "ne"); d.edge("ne", "ns"); d.edge("nc", "nn")
+    d.text("nt", 760, 420, 176, 100, "EventBridge: filter on\nnon-compliant only.\nSNS gets everything →\nuse SNS filtering or\nfilter in the client.", size=9, align="left", valign="top")
+    d.box("tip", 20, 540, 920, 100, "Exam notes\n"
+          "• \"Track configuration changes / history of a resource, compliance over time\" → Config.  \"Who made the change\" → CloudTrail (Config shows the linked calls).\n"
+          "• \"Automatically fix non-compliant resources\" → Config rule + remediation (SSM Automation document; custom documents can invoke Lambda; set retries).\n"
+          "• \"Compliance view across all accounts and Regions\" → Config aggregator.  \"Block it from happening\" → not Config: SCP / IAM / permissions boundary.\n"
+          "• \"Ensure every EBS volume is encrypted / SG has no 0.0.0.0/0:22\" → managed Config rule (encrypted-volumes, restricted-ssh).\n"
+          "• Custom rule logic → Lambda (or Guard).  Evaluate on change and / or periodically.", "exam", size=10, align="left")
+    return d
+
+
+def mon_compare():
+    d = Diagram("mon-13-cloudwatch-cloudtrail-config", 960, 460, "CloudWatch vs CloudTrail vs Config, and the Elastic Load Balancer example")
+    hdr = [("cloudwatch", "CloudWatch"), ("cloudtrail", "CloudTrail"), ("config", "Config")]
+    body = ["• Performance monitoring (metrics, CPU,\n  network…) & dashboards\n• Events & alerting\n• Log aggregation & analysis\n\nAnswers: \"how is it performing?\"",
+            "• Records API calls made within your\n  account by everyone\n• Can define trails for specific resources\n• Course: \"global service\" (trails can cover\n  all Regions; event history is per Region)\nAnswers: \"who did what, when?\"",
+            "• Records configuration changes\n• Evaluates resources against\n  compliance rules\n• Timeline of changes and compliance\n\nAnswers: \"what does it look like, is it OK?\""]
+    elb = ["• Monitor incoming connections metric\n• Visualize error codes as % over time\n• Dashboard of load balancer performance",
+           "• Track who made any changes to the\n  load balancer with API calls",
+           "• Track security group rules for the LB\n• Track configuration changes of the LB\n• Ensure an SSL certificate is always\n  assigned to the LB (compliance)"]
+    d.box("h0", 20, 46, 140, 40, "", "none", auto_icon=False)
+    d.box("rl1", 20, 90, 140, 110, "What it does", "aws-gen", size=11, bold=True, auto_icon=False)
+    d.box("rl2", 20, 204, 140, 90, "Example:\nElastic Load\nBalancer", "aws-gen", size=11, bold=True, icon="elb", icon_size=28)
+    square(d, "rl1", "rl2")
+    for i, (ic, name) in enumerate(hdr):
+        x = 164 + i * 260
+        d.box(f"h{i+1}", x, 46, 256, 40, name, "aws-mgmt", size=12, bold=True, icon=ic, icon_size=28)
+        d.box(f"b{i}", x, 90, 256, 110, body[i], "card", size=9, align="left", auto_icon=False, bold_first=False)
+        d.box(f"e{i}", x, 204, 256, 90, elb[i], "card", size=9, align="left", auto_icon=False, bold_first=False)
+        square(d, f"h{i+1}", f"b{i}", f"e{i}")
+    d.box("cor", 20, 306, 920, 44, "Correction: CloudTrail is not purely \"global\": event history is kept per Region, a trail can log all Regions (console default) or one Region (CLI / API),\n"
+          "and global-service events (IAM, STS, CloudFront) are recorded in us-east-1.  Config and CloudWatch are Regional (with cross-account / cross-Region views).", "red", size=9, align="left", auto_icon=False)
+    d.box("tip", 20, 360, 920, 86, "Exam keyword → service\n"
+          "• metric, alarm, dashboard, logs, CPU, latency → CloudWatch   • API call, audit, who / when, deleted, root sign-in → CloudTrail\n"
+          "• compliance, configuration history, \"is it encrypted / public / open\", remediation → Config   • react to events, schedule → EventBridge\n"
+          "• Docs decision guide: CloudTrail = governance, compliance and operational auditing (API activity); CloudWatch = monitoring and observability.", "exam", size=10, align="left")
+    return d
+
+
+MONITORING = [mon_landscape, mon_metrics, mon_logs, mon_logs_aggregation, mon_agent, mon_alarms, mon_ec2_recovery, mon_nsm,
+              mon_eventbridge, mon_insights, mon_cloudtrail, mon_config, mon_compare]
+
+
 ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_assume, mfa_password,
        security_tools, shared_responsibility,
        global_infra,
@@ -3494,7 +3934,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        ec2_ips, placement_groups, eni_hibernate,
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
-       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING
 
 if __name__ == "__main__":
     force = "--force" in sys.argv
