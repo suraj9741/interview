@@ -3927,6 +3927,361 @@ MONITORING = [mon_landscape, mon_metrics, mon_logs, mon_logs_aggregation, mon_ag
               mon_eventbridge, mon_insights, mon_cloudtrail, mon_config, mon_compare]
 
 
+# ---------- Sheet 19: Advanced Identity (Organizations, SCP / RCP, tag policies, IAM conditions, boundaries, Identity Center, Directory Service, Control Tower)
+
+def idn_landscape():
+    d = Diagram("idn-01-advanced-identity-landscape", 960, 470, "Advanced identity in AWS: who can do what, across many accounts")
+    cols = [
+        ("organizations", "AWS Organizations: many accounts", "aws-mgmt",
+         "• Management account + member accounts in OUs\n• One organization per account\n• Consolidated billing, shared RI / Savings Plans\n"
+         "• SCP: max permissions of users / roles in\n  member accounts (never grants)\n• RCP (newer): max permissions on resources\n• Tag policies: standard tag keys / values"),
+        ("iam", "IAM: one request, many policies", "aws-security",
+         "• Conditions: aws:SourceIp, aws:RequestedRegion,\n  ec2:ResourceTag, aws:MultiFactorAuthPresent,\n  aws:PrincipalOrgID\n"
+         "• Cross account: assume a role (give up own\n  permissions) or resource-based policy\n  (keep them)\n• Permissions boundary: max for one user / role\n"
+         "• Evaluation: explicit Deny wins, then every\n  limit must allow; default = implicit deny"),
+        ("identity-center", "Human sign-in and governance", "aws-security",
+         "• IAM Identity Center (was AWS SSO): one login\n  for all accounts + SAML 2.0 apps\n• Permission sets → IAM roles in each account\n"
+         "• Directory Service: AWS Managed Microsoft AD,\n  AD Connector (proxy), Simple AD\n• Control Tower: landing zone on Organizations,\n"
+         "  controls (guardrails): preventive / detective /\n  proactive"),
+    ]
+    for i, (ic, title, p, body) in enumerate(cols):
+        x = 20 + i * 310
+        d.group(f"g{i}", x, 46, 300, 230, title, p, aws=True, icon=ic, size=12)
+        d.text(f"t{i}", x + 12, 80, 284, 192, body, size=10, align="left", valign="top")
+    d.box("q", 20, 290, 920, 74, "Which tool limits what?\n"
+          "• Whole account / OU → SCP (identities) or RCP (resources).   • One user or role → permissions boundary.   • One session → session policy.\n"
+          "• Only my organization may read this bucket → aws:PrincipalOrgID in the bucket policy.   • Grant access → identity-based or resource-based policy only.",
+          "card", size=10, align="left", auto_icon=False)
+    d.box("tip", 20, 376, 920, 80, "Exam one-liners\n"
+          "• \"Central billing / volume discount / many accounts\" → Organizations.   • \"Stop every account using a Region or service\" → SCP.\n"
+          "• \"Developers create roles but can't escalate\" → permissions boundary.   • \"One login for 50 accounts with Okta / AD\" → IAM Identity Center.\n"
+          "• \"Set up a new multi-account environment with best practices fast\" → Control Tower.   • \"AD users in AWS with on-prem trust\" → AWS Managed Microsoft AD.",
+          "exam", size=10, align="left")
+    return d
+
+
+def idn_organizations():
+    d = Diagram("idn-02-organizations-structure", 960, 560, "AWS Organizations: root, management account, OUs, member accounts, consolidated billing")
+    d.group("org", 20, 46, 560, 330, "AWS Organization (global service)", "aws-mgmt", aws=True, icon="organizations", size=12)
+    node(d, "root", 255, 80, "org-ou", "Root (top OU)", size=40, w=120)
+    node(d, "mgmt", 60, 80, "org-mgmt-account", "Management account\n(pays, runs the org)", size=40, w=150)
+    for i, (x, lab) in enumerate([(120, "OU (Dev)"), (390, "OU (Prod)")]):
+        node(d, f"ou{i}", x, 170, "org-ou", lab, size=40, w=110)
+        d.edge("root", f"ou{i}")
+    for i, (x, lab) in enumerate([(330, "OU (HR)"), (450, "OU (Finance)")]):
+        node(d, f"sub{i}", x, 252, "org-ou", lab, size=36, w=100)
+        d.edge("ou1", f"sub{i}")
+    for i, x in enumerate([50, 130, 210]):
+        node(d, f"acc{i}", x, 252, "org-account", "Member\naccount", size=36, w=80, lsize=9)
+        d.edge("ou0", f"acc{i}")
+    d.edge("mgmt", "root", dashed=True)
+    d.text("mx", 40, 336, 530, 36, "Up to 5 levels of OUs below the root (docs).\nMember accounts can only be part of one organization at a time.", size=9, align="left")
+    d.group("bill", 600, 46, 340, 330, "What you get", "aws-gen", aws=True, size=12)
+    items = [("aws-backup" if False else "org-mgmt-account", "Consolidated billing: the management\naccount pays for all members"),
+             ("cw-metrics", "Aggregated usage → volume discounts\n(EC2, S3…)"),
+             ("ec2-instances", "Shared Reserved Instances and Savings\nPlans discounts (can be turned off\nper account)"),
+             ("cli", "API to automate account creation\n(create member accounts from the\nmanagement account)"),
+             ("iam-role", "Cross-account roles for admin;\ncentral CloudTrail / CloudWatch Logs")]
+    for i, (ic, lab) in enumerate(items):
+        row(d, f"b{i}", 608, 80 + i * 58, 326, ic, lab, h=54, isize=30, size=9)
+    d.group("ex", 20, 388, 920, 100, "OU examples (course)", "aws-gen", aws=True, size=12)
+    exs = [("Business unit", "Sales OU, Retail OU, Finance OU\n(each with its accounts)"),
+           ("Environment lifecycle", "Prod OU, Dev OU, Test OU"),
+           ("Project-based", "Project 1 OU, Project 2 OU,\nProject 3 OU")]
+    for i, (t, b) in enumerate(exs):
+        d.box(f"e{i}", 34 + i * 302, 420, 290, 58, f"{t}\n{b}", "card", size=9, auto_icon=False)
+        square(d, f"e{i}")
+    d.box("tip", 20, 498, 920, 48, "Why many accounts instead of one account with many VPCs: blast radius, separate limits and billing, clean security boundary.\n"
+          "Advantages: tagging standards for billing, CloudTrail on all accounts → central S3 account, CloudWatch Logs → central logging account.", "exam", size=10, align="left")
+    return d
+
+
+def idn_scp():
+    d = Diagram("idn-03-scp-hierarchy", 960, 640, "SCP hierarchy: an action must be allowed at every level, a Deny anywhere wins")
+    d.group("tree", 20, 46, 600, 440, "Organization (course example)", "aws-mgmt", aws=True, icon="organizations", size=12)
+    def acct(id, x, y, ic, lab, scp, w=150):
+        node(d, id, x, y, ic, lab, size=36, w=w, lsize=9)
+        if scp:
+            d.text(f"{id}-s", x - 40, y + 60, 120, 28, scp, size=8, italic=True)
+    acct("root", 280, 76, "org-ou", "OU (Root)", "")
+    d.text("root-s", 330, 80, 150, 30, "FullAWSAccess", size=8, italic=True, align="left")
+    acct("mgmt", 470, 140, "org-mgmt-account", "Management account", "")
+    d.text("mgmt-s", 420, 200, 180, 30, "Deny Athena attached,\nbut no SCP applies here", size=8, italic=True)
+    acct("sand", 140, 160, "org-ou", "OU (Sandbox)", "")
+    d.text("sand-s", 40, 160, 100, 40, "FullAWSAccess\n+ Deny S3", size=8, italic=True, align="left")
+    acct("work", 330, 220, "org-ou", "OU (Workloads)", "")
+    d.text("work-s", 380, 240, 110, 20, "FullAWSAccess", size=8, italic=True, align="left")
+    acct("a", 60, 270, "org-account", "Account A", "")
+    d.text("a-s", 30, 330, 120, 30, "FullAWSAccess\n+ Deny EC2", size=8, italic=True)
+    acct("b", 150, 270, "org-account", "Account B", "")
+    acct("c", 230, 270, "org-account", "Account C", "")
+    d.text("bc-s", 150, 330, 140, 20, "FullAWSAccess", size=8, italic=True)
+    acct("test", 300, 310, "org-ou", "OU (Test)", "")
+    d.text("test-s", 250, 370, 130, 20, "Allow EC2 (only)", size=8, italic=True)
+    acct("prod", 470, 310, "org-ou", "OU (Prod)", "")
+    d.text("prod-s", 420, 370, 130, 20, "FullAWSAccess", size=8, italic=True)
+    acct("dd", 300, 400, "org-account", "Account D", "")
+    acct("e", 440, 400, "org-account", "Account E", "")
+    acct("f", 520, 400, "org-account", "Account F", "")
+    for s, t in [("root", "sand"), ("root", "work"), ("root", "mgmt"), ("sand", "a"), ("sand", "b"), ("sand", "c"),
+                 ("work", "test"), ("work", "prod"), ("test", "dd"), ("prod", "e"), ("prod", "f")]:
+        d.edge(s, t)
+    d.group("res", 640, 46, 300, 440, "Result", "aws-security", aws=True, size=12)
+    res = [("green", "Management account: can do anything\n(no SCP applies)"),
+           ("yellow", "Account A: anything EXCEPT S3 (explicit\nDeny from Sandbox OU) and EXCEPT EC2\n(explicit Deny)"),
+           ("yellow", "Account B and C: anything EXCEPT S3\n(explicit Deny from Sandbox OU)"),
+           ("yellow", "Account D: can access EC2 only\n(Test OU allows only EC2)"),
+           ("green", "Prod OU, Account E and F: can do\nanything")]
+    for i, (c, t) in enumerate(res):
+        d.box(f"r{i}", 652, 82 + i * 78, 276, 70, t, c, size=9, align="left", auto_icon=False, bold_first=False)
+    d.box("tip", 20, 498, 920, 128, "Rules (docs, checked 5 Dec 2026)\n"
+          "• Allow: an explicit Allow at EVERY level from the root through each OU in the direct path to the account\n  (FullAWSAccess is attached to every root, OU and account by default).\n"
+          "• Deny: an SCP Deny at any level applies to all OUs and accounts below it.   • SCPs never grant permissions: users / roles still need IAM policies.\n"
+          "• Not affected: users and roles in the management account, service-linked roles.   • Affected: every user and role in member accounts, INCLUDING the root user.\n"
+          "• Strategies: deny list (keep FullAWSAccess, add Deny SCPs) or allow list (remove FullAWSAccess, allow only listed services).\n• Max 10 SCPs per root / OU / account.",
+          "exam", size=10, align="left")
+    return d
+
+
+def idn_tag_policies():
+    d = Diagram("idn-04-tag-policies", 960, 434, "AWS Organizations tag policies: standard tag keys and values across accounts")
+    d.group("pol", 20, 46, 300, 250, "Tag policy (root / OU / account)", "aws-mgmt", aws=True, icon="organizations", size=11)
+    d.box("json", 34, 84, 272, 200, "{ \"tags\": {\n   \"costcenter\": {\n     \"tag_key\": {\"@@assign\": \"CostCenter\"},\n"
+          "     \"tag_value\": {\"@@assign\": [\"100\", \"200\"]},\n     \"enforced_for\": {\"@@assign\":\n        [\"ec2:instance\"]}\n   }\n} }\n\nkey capitalisation + allowed values\n+ (optional) enforcement",
+          "card", size=9, align="left", auto_icon=False, bold_first=False)
+    square(d, "json")
+    d.group("eff", 340, 46, 600, 250, "What it does", "aws-gen", aws=True, size=12)
+    eff = [("finding", "Ensure consistent tags, audit tagged resources, keep proper resource categorization"),
+           ("iam-policy", "enforced_for: prevent non-compliant tagging operations on the listed services / resources"),
+           ("ec2-instance", "No effect on resources WITHOUT tags (creating an untagged resource is not blocked)"),
+           ("document", "Compliance report of tagged / non-compliant resources (Resource Groups; org-wide from management account)"),
+           ("eventbridge", "Course: use EventBridge to monitor non-compliant tags"),
+           ("cw-metrics", "Helps cost allocation tags and attribute-based access control (ABAC)")]
+    for i, (ic, lab) in enumerate(eff):
+        row(d, f"e{i}", 348, 80 + i * 35, 586, ic, lab, h=33, isize=26, size=9)
+    d.box("tip", 20, 308, 920, 112, "Docs newer than the course\n"
+          "• Two modes: basic compliance rules (enforced_for) and \"required tag key\" reporting (report_required_tag_for),\n  enforced in IaC (CloudFormation, Terraform, Pulumi).\n"
+          "• Wildcard * allowed once in a tag value (\"*@example.com\"); ALL_SUPPORTED for a service's resource types (ec2:ALL_SUPPORTED).\n"
+          "• Need to BLOCK creation without a tag? Use an SCP with aws:RequestTag / aws:TagKeys conditions; tag policies alone can't.",
+          "exam", size=10, align="left")
+    return d
+
+
+def idn_conditions():
+    d = Diagram("idn-05-iam-conditions", 960, 470, "IAM condition keys the exam uses (policy JSON → Condition block)")
+    keys = [("internet", "aws:SourceIp", "Restrict the client IP the API\ncalls come from. Public IPs only;\nnot set for calls through a VPC\nendpoint (use aws:VpcSourceIp)", "IpAddress / NotIpAddress"),
+            ("region", "aws:RequestedRegion", "Restrict the Region the API calls\nare made to (e.g. deny everything\noutside eu-west-1 and us-east-1)", "StringEquals / StringNotEquals"),
+            ("ec2-instance", "ec2:ResourceTag/<key>", "Restrict based on the tags of the\nEC2 resource (Project =\nDataAnalytics, Department = Data)", "StringEquals"),
+            ("iam-mfa", "aws:MultiFactorAuthPresent", "Force MFA: was MFA used to\nvalidate the temporary credentials\nof the request?", "Bool / BoolIfExists"),
+            ("organizations", "aws:PrincipalOrgID", "In resource policies: only\nprincipals from accounts in my\norganization (o-xxxxxxxxxx)\nmay access", "StringEquals")]
+    for i, (ic, k, t, op) in enumerate(keys):
+        x = 20 + i * 186
+        d.group(f"g{i}", x, 46, 180, 250, k, "aws-security", aws=True, size=10)
+        node(d, f"i{i}", x + 68, 82, ic if ic != "region" else "globe", "", size=44)
+        d.text(f"t{i}", x + 6, 136, 168, 90, t, size=9, align="left", valign="top")
+        d.box(f"o{i}", x + 8, 238, 164, 44, f"operator:\n{op}", "card", size=9, auto_icon=False, bold_first=False)
+        square(d, f"o{i}")
+    d.box("s3", 20, 308, 920, 64, "IAM for S3 (course): s3:ListBucket applies to arn:aws:s3:::test (bucket-level permission);\n"
+          "s3:GetObject, s3:PutObject, s3:DeleteObject apply to arn:aws:s3:::test/* (object-level permission). Wrong ARN = AccessDenied.",
+          "card", size=10, align="left", icon="s3", icon_size=30)
+    d.box("tip", 20, 384, 920, 72, "Correction to your notes: the operator is NotIpAddress, not \"NoIpAddress\" (IAM has only IpAddress and NotIpAddress).\n"
+          "Deny + NotIpAddress = \"deny everything unless the call comes from these ranges\". Careful: a Deny on aws:SourceIp can also block AWS services\n"
+          "calling on your behalf (docs). Negative operator + Deny = double negative: read it slowly.", "exam", size=10, align="left")
+    return d
+
+
+def idn_roles_vs_rbp():
+    d = Diagram("idn-06-roles-vs-resource-policies", 960, 576, "Cross account: assume a role (proxy) or use a resource-based policy")
+    d.group("r", 20, 46, 450, 200, "Option 1: role as a proxy", "aws-security", aws=True, icon="iam-role", size=12)
+    node(d, "u1", 50, 96, "user", "User\nAccount A", size=40, w=90)
+    node(d, "role", 200, 96, "iam-role", "Role\nAccount B", size=40, w=90)
+    node(d, "s31", 360, 96, "s3", "Amazon S3\nAccount B", size=40, w=90)
+    d.edge("u1", "role", "sts:AssumeRole"); d.edge("role", "s31")
+    d.text("r1", 34, 180, 430, 60, "When you assume a role (user, application or service), you GIVE UP your original\npermissions and take the permissions of the role. Can't read Account A's\nDynamoDB and write Account B's S3 in the same session.", size=9, align="left", valign="top")
+    d.group("p", 490, 46, 450, 200, "Option 2: resource-based policy", "aws-storage", aws=True, icon="s3", size=12)
+    node(d, "u2", 530, 96, "user", "User\nAccount A", size=40, w=90)
+    node(d, "pol", 680, 96, "iam-policy", "S3 bucket policy\n(Principal = Account A)", size=40, w=140)
+    node(d, "s32", 840, 96, "s3", "Amazon S3\nAccount B", size=40, w=90)
+    d.edge("u2", "pol"); d.edge("pol", "s32")
+    d.text("p1", 504, 180, 430, 60, "The principal does NOT give up its permissions: it keeps Account A access\n(scan DynamoDB in A) and writes into the bucket in B. Supported by S3 buckets,\nSNS topics, SQS queues, Lambda, KMS keys, etc.", size=9, align="left", valign="top")
+    d.group("eb", 20, 258, 920, 200, "Amazon EventBridge: security (a rule needs permission on its target)", "aws-appint", aws=True, icon="eventbridge", size=12)
+    node(d, "e1", 50, 296, "eventbridge-rule", "EventBridge\nrule", size=40, w=90)
+    node(d, "l1", 220, 296, "lambda", "Lambda with resource-based\npolicy: allow EventBridge", size=40, w=170)
+    d.edge("e1", "l1")
+    node(d, "e2", 50, 380, "eventbridge-rule", "EventBridge\nrule", size=40, w=90)
+    node(d, "r2", 170, 380, "iam-role", "IAM role", size=36, w=80)
+    node(d, "a2", 290, 380, "ec2-autoscaling", "EC2 Auto Scaling", size=40, w=120)
+    d.edge("e2", "r2"); d.edge("r2", "a2")
+    d.text("ebt", 440, 290, 490, 160, "Course:\n• Resource-based policy: Lambda, SNS, SQS, S3 buckets, API Gateway…\n• IAM role: EC2 Auto Scaling, Systems Manager Run Command, ECS task…\n\n"
+           "Docs (5 Dec 2026):\n• Resource-based policy only: CloudWatch Logs.\n• Either a role or a resource-based policy: Lambda, SNS, SQS, API Gateway\n  (resource policy needed only when no role is set on the target).\n"
+           "• IAM role: Kinesis Data Streams, Step Functions, ECS tasks, SSM Run Command,\n  API destinations; event bus in another account = role + bus policy.", size=9, align="left", valign="top")
+    d.box("tip", 20, 470, 920, 90, "Exam\n• \"User must keep access to account A while writing to account B\" → resource-based policy (bucket / topic / queue policy).\n"
+          "• Service without resource policies (most) → cross-account role.\n• A cross-account request is allowed only if the identity policy in A AND the resource policy in B allow it.",
+          "exam", size=10, align="left")
+    return d
+
+
+def idn_boundaries():
+    d = Diagram("idn-07-permission-boundaries", 960, 500, "IAM permissions boundaries: the maximum a user or role can get")
+    d.group("ex", 20, 46, 920, 150, "Course example: boundary + identity policy = intersection", "aws-security", aws=True, icon="iam", size=12)
+    d.box("b", 40, 86, 260, 92, "IAM permissions boundary\n(managed policy)\nAllow s3:*, cloudwatch:*, ec2:*", "card", size=10, auto_icon=False, icon="iam-permissions", icon_size=28)
+    d.text("plus", 300, 110, 40, 40, "+", size=22, bold=True)
+    d.box("i", 340, 86, 260, 92, "IAM permissions through an\nIAM policy\nAllow iam:CreateUser", "card", size=10, auto_icon=False, icon="iam-policy", icon_size=28)
+    d.text("eq", 600, 110, 40, 40, "=", size=22, bold=True)
+    d.box("n", 640, 86, 280, 92, "No permissions\n(CreateUser is not inside the boundary;\nthe boundary alone grants nothing)", "red", size=10, auto_icon=False)
+    square(d, "b", "i", "n")
+    d.group("ven", 20, 208, 450, 200, "With Organizations SCP", "aws-mgmt", aws=True, icon="organizations", size=12)
+    d.box("v1", 40, 246, 410, 40, "Organizations SCP (account / OU)", "aws-mgmt", size=10, auto_icon=False)
+    d.box("v2", 40, 292, 410, 40, "Permissions boundary (user / role)", "aws-security", size=10, auto_icon=False)
+    d.box("v3", 40, 338, 410, 40, "Identity-based policy (user / role)", "card", size=10, auto_icon=False)
+    d.text("v4", 40, 380, 410, 24, "Effective = intersection of all three (an explicit Deny in any wins)", size=9, bold=True)
+    square(d, "v1", "v2", "v3")
+    d.group("uc", 490, 208, 450, 200, "Use cases", "aws-gen", aws=True, size=12)
+    d.text("uct", 504, 242, 430, 160, "• Delegate to non-administrators within their boundaries,\n  for example let them create new IAM users\n"
+           "• Developers self-assign policies and manage their own\n  permissions, but can't \"escalate\" (make themselves admin)\n"
+           "• Restrict ONE specific user or role (instead of a whole\n  account with Organizations & SCP)\n• Supported for users and roles (NOT groups)", size=10, align="left", valign="top")
+    d.box("tip", 20, 420, 920, 66, "Docs: boundary = AWS managed or customer managed policy. A resource-based policy that names the IAM USER ARN is not limited by the boundary;\n"
+          "one that names the ROLE ARN is limited (a role session ARN is not). Exam: \"limit the maximum permissions a developer can give to roles they create\" →\n"
+          "permissions boundary (require it with the iam:PermissionsBoundary condition on iam:CreateRole).", "exam", size=10, align="left")
+    return d
+
+
+def idn_evaluation():
+    d = Diagram("idn-08-policy-evaluation", 960, 560, "IAM policy evaluation logic (single account) and the SQS example")
+    steps = [("Explicit Deny in ANY policy?", "DENY"), ("RCP allows? (resource in member account)", "implicit deny"),
+             ("SCP allows? (principal in member account)", "implicit deny"), ("Resource-based policy allows?", "ALLOW (*)"),
+             ("Identity-based policy allows?", "implicit deny"), ("Permissions boundary allows?", "implicit deny"),
+             ("Session policy allows?", "implicit deny")]
+    d.group("flow", 20, 46, 470, 430, "Order in the docs (default = implicit deny)", "aws-security", aws=True, icon="iam", size=12)
+    for i, (q, out) in enumerate(steps):
+        y = 82 + i * 52
+        d.box(f"q{i}", 34, y, 290, 40, q, "card", size=9, auto_icon=False, bold_first=False)
+        d.box(f"a{i}", 360, y, 116, 40, ("yes → " if i in (0, 3) else "no → ") + out, "red" if i != 3 else "green", size=9, auto_icon=False, bold_first=False)
+        square(d, f"q{i}", f"a{i}")
+        d.edge(f"q{i}", f"a{i}")
+        if i:
+            d.edge(f"q{i-1}", f"q{i}")
+    d.text("fn", 34, 448, 450, 26, "End of the chain with an Allow → ALLOW.  (*) same-account nuances in the docs.", size=8, italic=True, align="left")
+    d.group("ex", 510, 46, 430, 430, "Course example policy", "aws-appint", aws=True, icon="sqs", size=12)
+    d.box("json", 524, 82, 402, 170, "{ \"Version\": \"2012-10-17\",\n  \"Statement\": [\n    { \"Action\": \"sqs:*\", \"Effect\": \"Deny\", \"Resource\": \"*\" },\n"
+          "    { \"Action\": [\"sqs:DeleteQueue\"], \"Effect\": \"Allow\",\n      \"Resource\": \"*\" }\n  ]\n}\n\nStatement 1 denies every SQS action; statement 2 allows one.",
+          "card", size=10, align="left", auto_icon=False, bold_first=False)
+    res = [("red", "sqs:CreateQueue → DENY\n(explicit Deny: sqs:* matches)"),
+           ("red", "sqs:DeleteQueue → DENY\n(explicit Deny beats the Allow)"),
+           ("yellow", "ec2:DescribeInstances → DENY, but IMPLICIT\n(nothing allows it; the Deny is only sqs:*)")]
+    for i, (c, t) in enumerate(res):
+        d.box(f"r{i}", 524, 264 + i * 68, 402, 60, t, c, size=10, align="left", auto_icon=False, bold_first=False)
+    square(d, "json")
+    d.box("tip", 20, 488, 920, 58, "Cross-account: the identity policy in account A AND the resource-based policy in account B must both allow.\n"
+          "Explicit Deny always wins; SCP / RCP / boundary / session policies only limit, they never grant.  Full single-account flow: sheet 01 section 5.",
+          "exam", size=10, align="left")
+    return d
+
+
+def idn_identity_center():
+    d = Diagram("idn-09-iam-identity-center", 960, 640, "AWS IAM Identity Center (successor to AWS Single Sign-On): one login for all accounts and apps")
+    d.group("src", 20, 46, 250, 250, "Identity source (one at a time)", "aws-gen", aws=True, size=11)
+    for i, (ic, lab) in enumerate([("identity-center", "Built-in identity store\n(Identity Center directory)"),
+                                   ("managed-ms-ad", "Active Directory: AWS Managed\nMicrosoft AD or self-managed\n(AD Connector / two-way trust)"),
+                                   ("users", "External IdP over SAML 2.0\n(+ SCIM): Okta, OneLogin,\nMicrosoft Entra ID…")]):
+        row(d, f"s{i}", 28, 82 + i * 70, 236, ic, lab, h=64, isize=30, size=9)
+    d.group("ic", 290, 46, 300, 250, "AWS IAM Identity Center", "aws-security", aws=True, icon="identity-center", size=12)
+    node(d, "br", 320, 88, "client", "Browser: user portal\n(login)", size=40, w=130)
+    node(d, "ps", 470, 88, "iam-permissions", "Permission sets", size=40, w=110)
+    d.text("ict", 302, 170, 280, 120, "Organization instance in the management\naccount (recommended); account instance\nis one account + one Region only.\n"
+           "Permission set = template of one or more\nIAM policies; Identity Center creates a\nmatching IAM role in each assigned account.", size=9, align="left", valign="top")
+    d.group("dst", 610, 46, 330, 250, "Single sign-on to", "aws-compute", aws=True, size=12)
+    for i, (ic, lab) in enumerate([("organizations", "AWS accounts in AWS Organizations"),
+                                   ("generic-app", "Business cloud apps (Salesforce, Box,\nMicrosoft 365…)"),
+                                   ("document", "Custom SAML 2.0-enabled apps"),
+                                   ("ec2-instance", "EC2 Windows instances (course)")]):
+        row(d, f"d{i}", 618, 82 + i * 52, 316, ic, lab, h=46, isize=30, size=9)
+    d.edge("s0", "br"); d.edge("ps", "d0")
+    d.group("ma", 20, 308, 600, 190, "Multi-account permissions (course example)", "aws-mgmt", aws=True, icon="organizations", size=12)
+    node(d, "dev", 50, 346, "org-ou", "OU (Development)\nDev A, Dev B", size=36, w=130)
+    node(d, "prd", 200, 346, "org-ou", "OU (Production)\nProd A, Prod B", size=36, w=130)
+    node(d, "grp", 360, 346, "users", "Group (Developers)\nBob, Alice", size=40, w=140)
+    d.box("p1", 500, 336, 110, 40, "Permission set\nFullAccess", "card", size=9, auto_icon=False, bold_first=False)
+    d.box("p2", 500, 386, 110, 40, "Permission set\nReadOnlyAccess", "card", size=9, auto_icon=False, bold_first=False)
+    square(d, "p1", "p2")
+    d.edge("grp", "p1"); d.edge("grp", "p2")
+    d.text("mat", 34, 436, 580, 56, "Assign group + permission set + account: Developers get FullAccess in Dev accounts and ReadOnlyAccess\nin Prod accounts. Application assignments: SSO to SAML 2.0 business apps (provide the required URLs,\ncertificates and metadata).", size=9, align="left", valign="top")
+    d.group("abac", 640, 308, 300, 190, "Attribute-based access control (ABAC)", "aws-security", aws=True, size=11)
+    d.text("abt", 652, 340, 282, 150, "• Fine-grained permissions from user\n  attributes in the Identity Center store\n  (course: cost center, title, locale; docs:\n  department, team)\n"
+           "• Sent as session tags → aws:PrincipalTag\n  in the permission set's policy\n• Define permissions once, change access\n  by changing the attributes", size=9, align="left", valign="top")
+    d.box("tip", 20, 510, 920, 116, "Exam / docs\n"
+          "• AWS Single Sign-On was renamed AWS IAM Identity Center on 26 July 2022.  AWS recommends Identity Center for human (workforce) access to many accounts.\n"
+          "• \"Employees log in once with their corporate AD / Okta and get roles in 40 accounts\" → IAM Identity Center + permission sets.\n"
+          "• Simple AD is NOT supported as an Identity Center identity source.  Changing the identity source can remove user / group assignments.\n"
+          "• Organization instance can be replicated to more Regions (newer); IAM users per account are the legacy pattern.", "exam", size=10, align="left")
+    return d
+
+
+def idn_directory():
+    d = Diagram("idn-10-directory-services", 960, 614, "Microsoft Active Directory and AWS Directory Service")
+    d.group("ad", 20, 46, 300, 230, "What is Microsoft Active Directory (AD)?", "aws-gen", aws=True, size=11)
+    node(d, "dc", 130, 80, "server", "Domain Controller", size=40, w=140)
+    d.text("adt", 32, 140, 280, 132, "• Found on any Windows Server with AD\n  Domain Services\n• Database of objects: user accounts,\n  computers, printers, file shares,\n"
+           "  security groups\n• Centralized security management: create\n  accounts, assign permissions\n• Objects in trees; a group of trees = forest", size=9, align="left", valign="top")
+    cols = [("managed-ms-ad", "AWS Managed Microsoft AD", "• Your own (real Microsoft) AD\n  in AWS, manage users locally\n• Supports MFA\n• \"Trust\" connections with your\n  on-premises AD\n• Users can be in either AD", "green"),
+            ("ad-connector", "AD Connector", "• Directory gateway (proxy) that\n  redirects to on-premises AD\n• Supports MFA (your RADIUS MFA)\n• Users are managed on the\n  on-premises AD; nothing cached\n  in the cloud", "blue"),
+            ("simple-ad", "Simple AD", "• AD-compatible managed directory\n  on AWS (Samba 4)\n• Cannot be joined with\n  on-premises AD (no trusts), no MFA\n• Small ≤ 500 / Large ≤ 5,000\n  users\n• NO LONGER open to new customers", "red")]
+    for i, (ic, t, b, c) in enumerate(cols):
+        x = 340 + i * 202
+        d.group(f"c{i}", x, 46, 196, 230, t, "aws-security", aws=True, size=10)
+        node(d, f"ci{i}", x + 76, 78, ic, "", size=44)
+        d.box(f"cb{i}", x + 6, 130, 184, 138, b, c, size=9, align="left", auto_icon=False, bold_first=False)
+        square(d, f"cb{i}")
+    d.group("setup", 20, 288, 920, 190, "IAM Identity Center: Active Directory setup", "aws-security", aws=True, icon="identity-center", size=12)
+    node(d, "ic1", 50, 330, "identity-center", "IAM Identity\nCenter", size=40, w=100)
+    node(d, "m1", 230, 330, "managed-ms-ad", "AWS Managed\nMicrosoft AD", size=40, w=110)
+    d.edge("ic1", "m1", "connect")
+    d.text("s1", 40, 400, 330, 70, "1. Connect to AWS Managed Microsoft AD\n   (Directory Service): integration is out of the box.", size=9, align="left", valign="top")
+    node(d, "ic2", 420, 380, "identity-center", "IAM Identity\nCenter", size=40, w=100)
+    node(d, "m2", 600, 330, "managed-ms-ad", "AWS Managed\nMicrosoft AD", size=40, w=110)
+    node(d, "adc2", 600, 410, "ad-connector", "AD Connector", size=36, w=110)
+    node(d, "op", 820, 370, "corp-dc", "Self-managed\n(on-prem) AD", size=40, w=110)
+    d.edge("ic2", "m2", "connect"); d.edge("ic2", "adc2", "connect")
+    d.edge("m2", "op", "two-way trust", both=True); d.edge("adc2", "op", "proxy")
+    d.text("s2", 380, 300, 300, 26, "2. Connect to a self-managed directory:", size=9, bold=True, align="left")
+    d.box("tip", 20, 490, 920, 110, "Exam keywords\n"
+          "• \"Run AD-aware apps / EC2 domain join in AWS, trust with on-prem AD, MFA\" → AWS Managed Microsoft AD.\n"
+          "• \"Use existing on-prem AD users, no directory data in the cloud\" → AD Connector.\n• \"Small, cheap, standalone AD-compatible, no on-prem\" → Simple AD (course answer).\n"
+          "• Docs: Simple AD is no longer open to new customers → AWS points to AWS Managed Microsoft AD or AD Connector.", "exam", size=10, align="left")
+    return d
+
+
+def idn_control_tower():
+    d = Diagram("idn-11-control-tower", 960, 572, "AWS Control Tower: landing zone + controls (formerly guardrails) on top of AWS Organizations")
+    d.group("ct", 20, 46, 400, 230, "AWS Control Tower", "aws-mgmt", aws=True, icon="control-tower", size=12)
+    d.text("ctt", 32, 80, 380, 192, "• Easy way to set up and govern a secure and compliant\n  multi-account AWS environment (landing zone), based\n  on best practices\n"
+           "• Uses AWS Organizations to create accounts\n  (Account Factory = account template)\nBenefits:\n• Automate the set-up of your environment in a few clicks\n"
+           "• Automate ongoing policy management using controls\n• Detect policy violations and remediate them\n• Monitor compliance through an interactive dashboard", size=9, align="left", valign="top")
+    d.group("ctl", 440, 46, 500, 230, "Controls (\"guardrails\"): ongoing governance", "aws-security", aws=True, size=12)
+    beh = [("organizations", "Preventive: SCPs (and RCPs) → stop the action\n(e.g. restrict Regions across all your accounts)"),
+           ("config", "Detective: AWS Config rules → find non-compliance\n(e.g. identify untagged resources)"),
+           ("cloudformation", "Proactive (newer): CloudFormation hooks → check\nresources BEFORE they are provisioned"),
+           ("document", "Guidance: mandatory (always on, can't change),\nstrongly recommended, elective")]
+    for i, (ic, lab) in enumerate(beh):
+        row(d, f"b{i}", 448, 80 + i * 48, 486, ic, lab, h=44, isize=30, size=9)
+    d.group("flow", 20, 288, 920, 172, "Detective control example (course)", "aws-gen", aws=True, size=12)
+    nodes = [("org-account", "Member\naccounts"), ("config", "AWS Config: monitor\nuntagged resources"), ("control-tower", "Control Tower\ncontrol (detective)"),
+             ("sns", "SNS"), ("user", "Admin"), ("lambda", "Lambda: remediate\n(add tags)")]
+    pos = [(50, 350), (190, 350), (360, 350), (530, 350), (760, 316), (760, 392)]
+    for i, ((ic, lab), (x, y)) in enumerate(zip(nodes, pos)):
+        node(d, f"f{i}", x, y, ic, lab, size=40, w=130, lsize=9)
+    d.edge("f0", "f1"); d.edge("f1", "f2", "trigger\n(NON_COMPLIANT)"); d.edge("f2", "f3", "notify"); d.edge("f3", "f4", "notify"); d.edge("f3", "f5", "invoke")
+    d.box("tip", 20, 472, 920, 86, "Correction / docs (5 Dec 2026)\n"
+          "• Control Tower is moving from \"guardrails\" to \"controls\" (same meaning); exam questions may use either word.\n"
+          "• Three behaviours: preventive (SCPs + RCPs), detective (Config rules), proactive (CloudFormation hooks). Your notes had only two.\n"
+          "• Exam: \"set up a new multi-account environment with best practices, account vending, guardrails\" → Control Tower (not Organizations alone).", "exam", size=10, align="left")
+    return d
+
+
+IDENTITY = [idn_landscape, idn_organizations, idn_scp, idn_tag_policies, idn_conditions, idn_roles_vs_rbp, idn_boundaries,
+            idn_evaluation, idn_identity_center, idn_directory, idn_control_tower]
+
+
 ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_assume, mfa_password,
        security_tools, shared_responsibility,
        global_infra,
@@ -3934,7 +4289,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        ec2_ips, placement_groups, eni_hibernate,
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
-       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY
 
 if __name__ == "__main__":
     force = "--force" in sys.argv
