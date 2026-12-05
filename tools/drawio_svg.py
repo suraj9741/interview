@@ -254,6 +254,14 @@ DRAWIO_AWS.update({
     "finding": ("resource", "finding", SECURITY),
 })
 PALETTE["aws-mgmt"] = ("#FDF0F6", "#E7157B")
+DRAWIO_AWS.update({  # sheet 19 Advanced Identity
+    "control-tower": ("service", "control_tower", MGMT), "identity-center": ("service", "single_sign_on", SECURITY),
+    "directory-service": ("service", "directory_service", SECURITY), "managed-ms-ad": ("resource", "managed_ms_ad", SECURITY),
+    "ad-connector": ("resource", "ad_connector", SECURITY), "simple-ad": ("resource", "simple_ad", SECURITY),
+    "org-mgmt-account": ("resource", "organizations_management_account", MGMT),
+    "org-ou": ("resource", "organizations_organizational_unit", MGMT), "ram": ("service", "resource_access_manager", SECURITY),
+    "iam-policy": ("resource", "policy", SECURITY), "security-hub": ("service", "security_hub", SECURITY),
+})
 
 
 # draw.io's Kubernetes icons (shape=mxgraph.kubernetes.icon;prIcon=<name>): blue heptagon, white glyph.
