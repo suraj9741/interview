@@ -4282,6 +4282,417 @@ IDENTITY = [idn_landscape, idn_organizations, idn_scp, idn_tag_policies, idn_con
             idn_evaluation, idn_identity_center, idn_directory, idn_control_tower]
 
 
+# ---- sheet 20: Security & Encryption ----------------------------------------------------------------------
+
+def sec_landscape():
+    d = Diagram("sec-01-encryption-landscape", 960, 560, "Security & Encryption: three places to encrypt, and which service does what")
+    cols = [
+        ("padlock", "1) Encryption in flight (TLS / SSL)", "aws-security",
+         [("client", "Client encrypts before sending"), ("internet", "HTTPS over the network"), ("server", "Server decrypts after receiving")],
+         "TLS certificates (ACM) give HTTPS.\nNo man-in-the-middle (MITM) can read\nor change the data."),
+        ("kms", "2) Server-side encryption at rest", "aws-security",
+         [("server", "Server receives the data"), ("kms-data-key", "Encrypts it with a data key"), ("s3-bucket", "Stores it encrypted")],
+         "Decrypted before being sent back.\nThe keys must be managed somewhere\n(KMS) and the server needs access."),
+        ("encrypted-data", "3) Client-side encryption", "aws-security",
+         [("client", "Client encrypts the data"), ("s3-bucket", "Server stores it, can't decrypt"), ("users", "Receiving client decrypts")],
+         "The server should not be able to decrypt.\nCould leverage envelope encryption\n(AWS Encryption SDK)."),
+    ]
+    for i, (ic, title, p, steps, foot) in enumerate(cols):
+        x = 20 + i * 310
+        d.group(f"g{i}", x, 46, 300, 250, title, p, aws=True, icon=ic, size=11)
+        for j, (sic, lab) in enumerate(steps):
+            row(d, f"s{i}{j}", x + 10, 80 + j * 46, 280, sic, lab, h=42, isize=30, size=10)
+        d.text(f"f{i}", x + 12, 222, 280, 66, foot, size=9, align="left", valign="top")
+    d.group("svc", 20, 308, 920, 150, "The services in this section", "aws-gen", aws=True, size=12)
+    svcs = [("kms", "KMS\nkeys"), ("cloudhsm", "CloudHSM\nown HSM"), ("parameter-store", "SSM Parameter\nStore"), ("secrets-manager", "Secrets\nManager"),
+            ("cert-manager", "ACM\nTLS certs"), ("waf", "WAF\nLayer 7"), ("shield", "Shield\nDDoS"), ("firewall-manager", "Firewall\nManager"),
+            ("guardduty", "GuardDuty\nthreats"), ("inspector", "Inspector\nCVEs"), ("macie", "Macie\nPII in S3")]
+    for i, (ic, lab) in enumerate(svcs):
+        node(d, f"v{i}", 44 + i * 82, 346, ic, lab, size=40, w=84, lsize=9)
+    d.box("tip", 20, 470, 920, 76, "Exam one-liners\n"
+          "• \"Encryption\" → most likely KMS.   • \"Single-tenant HSM, you manage keys\" → CloudHSM.   • \"Rotate DB passwords\" → Secrets Manager.   • \"HTTPS on ALB\" → ACM.\n"
+          "• \"SQL injection / XSS / rate limit\" → WAF.   • \"DDoS + response team\" → Shield Advanced.   • \"Same rules in every account\" → Firewall Manager.\n"
+          "• \"Threat detection from logs\" → GuardDuty.   • \"CVE scan of EC2 / ECR / Lambda\" → Inspector.   • \"Find PII in S3\" → Macie.", "exam", size=10, align="left")
+    return d
+
+
+def sec_kms_keys():
+    d = Diagram("sec-02-kms-key-types", 960, 600, "AWS KMS: key types, who manages them, price and rotation (docs, 7 Dec 2026)")
+    d.group("sym", 20, 46, 455, 150, "Symmetric (AES-256)", "aws-security", aws=True, icon="kms", size=12)
+    d.text("symt", 34, 80, 430, 110, "• ONE key encrypts and decrypts\n• AWS services integrated with KMS use symmetric keys\n"
+           "• You never see the key unencrypted: call the KMS API to use it\n• Encrypt API takes up to 4 KB → bigger data: envelope\n  encryption (GenerateDataKey, encrypt locally)", size=10, align="left", valign="top")
+    d.group("asym", 485, 46, 455, 150, "Asymmetric (RSA and ECC key pairs) + HMAC", "aws-security", aws=True, icon="kms-data-key", size=12)
+    d.text("asymt", 499, 80, 430, 110, "• Public key (encrypt / verify) + private key (decrypt / sign)\n• Encrypt / decrypt OR sign / verify\n"
+           "• Public key is downloadable; private key never leaves KMS\n• Use case: encryption outside AWS by users who can't call\n  the KMS API.  HMAC keys: generate / verify MACs", size=10, align="left", valign="top")
+    hdr = ["Key type", "Example", "Monthly price", "Rotation"]
+    rows = [("AWS owned key", "SSE-S3, SSE-SQS, SSE-DDB (default)", "free (you don't see it)", "managed by AWS"),
+            ("AWS managed key", "aws/service-name: aws/rds, aws/ebs", "free storage; API calls charged", "automatic every year (can't change)"),
+            ("Customer managed key", "created in KMS", "$1 / month (prorated hourly)\n+$1 for 1st and 2nd rotation, then capped", "OFF by default; enable: 90-2560 days\n(default 365) + on demand (max 10)"),
+            ("Customer managed, imported", "your own key material (BYOK)", "$1 / month", "no automatic; on-demand rotation\n(newer) or manual via alias")]
+    xs, ws = [20, 230, 470, 700], [210, 240, 230, 240]
+    for c, (x, w) in enumerate(zip(xs, ws)):
+        d.box(f"h{c}", x, 210, w, 30, hdr[c], "aws-security", size=10, bold=True, auto_icon=False, bold_first=False)
+        square(d, f"h{c}")
+    for r, cells in enumerate(rows):
+        for c, (x, w) in enumerate(zip(xs, ws)):
+            d.box(f"c{r}{c}", x, 240 + r * 50, w, 50, cells[c], "card", size=9, auto_icon=False, bold_first=False, bold=(c == 0))
+            square(d, f"c{r}{c}")
+    d.box("api", 20, 450, 920, 40, "+ API requests: $0.03 per 10,000 (symmetric); asymmetric costs more (example: $0.15 / 10,000 ECC sign).\n"
+          "Free tier: 20,000 requests / month across all Regions (not asymmetric).", "yellow", size=10, align="left", auto_icon=False, bold_first=False)
+    d.box("tip", 20, 502, 920, 84, "Remember\n"
+          "• \"KMS Keys\" is the new name of \"KMS Customer Master Key (CMK)\".   • Fully integrated with IAM; every use is logged in CloudTrail.\n"
+          "• Never store secrets in plaintext in code: encrypt them with the KMS API (SDK / CLI) and keep the ciphertext in code / env variables.\n"
+          "• KMS keys are Regional. Automatic rotation is not possible for asymmetric, HMAC, imported or custom-key-store keys.", "exam", size=10, align="left")
+    return d
+
+
+def sec_kms_policies():
+    d = Diagram("sec-03-kms-key-policies-snapshots", 960, 620, "KMS key policies and copying encrypted EBS snapshots (across Regions, across accounts)")
+    d.group("pol", 20, 46, 400, 230, "KMS key policies", "aws-security", aws=True, icon="iam-policy", size=12)
+    d.text("polt", 32, 80, 380, 192, "• Control access to KMS keys, \"similar\" to S3 bucket\n  policies.  Difference: without a key policy nobody\n  can use the key (every key has exactly one)\n"
+           "Default key policy (if you give none):\n• Principal = account root (arn:...:root), kms:*\n  = the whole account; lets IAM policies grant access\n"
+           "Custom key policy:\n• Define the users / roles that can use the key\n• Define who can administer the key\n• Useful for cross-account access", size=9, align="left", valign="top")
+    d.group("reg", 440, 46, 500, 230, "Copy a snapshot across Regions", "aws-storage", aws=True, size=12)
+    node(d, "v1", 470, 86, "ebs-volume", "EBS volume\nKMS key A", size=40, w=100)
+    node(d, "s1", 610, 86, "ebs-snapshot", "Snapshot\nKMS key A", size=40, w=100)
+    node(d, "s2", 760, 86, "ebs-snapshot", "Snapshot copy\nKMS key B", size=40, w=100)
+    node(d, "v2", 880, 86, "ebs-volume", "Volume\nkey B", size=40, w=80)
+    d.edge("v1", "s1"); d.edge("s1", "s2", "copy:\nKMS ReEncrypt\nwith key B"); d.edge("s2", "v2")
+    d.text("regt", 452, 186, 480, 84, "Region eu-west-2 → Region ap-southeast-2.  KMS keys are\nRegional, so the copy must be re-encrypted with a key in the\n"
+           "destination Region (key B: an AWS managed or customer\nmanaged key there).", size=9, align="left", valign="top")
+    d.group("acc", 20, 288, 920, 200, "Copy a snapshot across accounts (course 5 steps)", "aws-security", aws=True, size=12)
+    steps = [("ebs-snapshot", "1. Snapshot encrypted with\nYOUR customer managed key"), ("iam-policy", "2. Key policy allows the\ntarget account"),
+             ("org-account", "3. Share the encrypted\nsnapshot"), ("kms", "4. Target: copy it, encrypt\nwith a key in ITS account"), ("ebs-volume", "5. Create a volume from\nthe copy")]
+    for i, (ic, lab) in enumerate(steps):
+        node(d, f"a{i}", 70 + i * 180, 324, ic, lab, size=40, w=160, lsize=9)
+        if i:
+            d.edge(f"a{i-1}", f"a{i}")
+    d.text("acct", 34, 410, 900, 72, "Target role needs on the shared key (docs): kms:DescribeKey, kms:CreateGrant, kms:GenerateDataKey*, kms:ReEncrypt*, kms:Decrypt\n"
+           "(+ GenerateDataKeyWithoutPlaintext).  Tip: limit CreateGrant with kms:GrantIsForAWSResource.\n"
+           "AWS managed keys (aws/ebs) can't be used cross-account → you must share a snapshot encrypted with a CUSTOMER managed key.", size=9, align="left", valign="top")
+    d.box("tip", 20, 500, 920, 106, "Exam\n"
+          "• \"Share an encrypted AMI / snapshot with another account\" → re-encrypt with a customer managed key + key policy for the other account.\n"
+          "• \"Cross-account access to a KMS key\" → key policy in the owner account AND an IAM policy in the other account.\n"
+          "• Key policy missing the root statement → IAM policies alone can't give access to the key.\n"
+          "• Unencrypted → encrypted: create a snapshot, copy it with encryption on, create a volume (course, sheet 05).", "exam", size=10, align="left")
+    return d
+
+
+def sec_mrk():
+    d = Diagram("sec-04-kms-multi-region-keys", 960, 600, "KMS multi-Region keys: same key ID + key material in several Regions (primary + replicas)")
+    d.group("pri", 20, 46, 300, 190, "us-east-1 (primary)", "aws-security", aws=True, icon="region", size=12)
+    node(d, "p", 120, 86, "kms", "mrk-1234abcd...\nPRIMARY", size=48, w=150)
+    regs = [("eu-west-2 (replica)", 340), ("ap-southeast-2 (replica)", 640)]
+    for i, (r, x) in enumerate(regs):
+        d.group(f"r{i}", x, 46, 290 if i == 0 else 300, 190, r, "aws-security", aws=True, icon="region", size=12)
+        node(d, f"rk{i}", x + 100, 86, "kms", "mrk-1234abcd...\nREPLICA", size=48, w=150)
+        d.edge("p" if i == 0 else "rk0", f"rk{i}", "replicate" if i == 0 else "")
+    d.text("pt", 32, 170, 290, 60, "Encrypt in one Region, decrypt in another:\nno re-encrypt, no cross-Region API call.", size=9, align="left")
+    d.box("same", 20, 250, 455, 136, "SAME in every Region\n• Key ID (mrk- prefix) and key material\n• Key spec / usage, origin\n"
+          "• Automatic rotation: set on the PRIMARY, copied to replicas\n• Used interchangeably", "green", size=10, align="left", auto_icon=False)
+    d.box("diff", 485, 250, 455, 136, "INDEPENDENT (managed separately)\n• Key policy, grants, aliases, tags\n• Enabled / disabled state\n"
+          "• Not global: one primary + replicas you choose\n• Can't convert an existing single-Region key", "red", size=10, align="left", auto_icon=False)
+    square(d, "same", "diff")
+    d.group("uc", 20, 398, 920, 112, "Use cases", "aws-gen", aws=True, size=12)
+    ucs = [("dynamodb", "Global client-side encryption on\nDynamoDB Global Tables"), ("aurora", "Global Aurora: encrypt fields\nclient-side (Encryption SDK)"),
+           ("cloudformation", "Disaster recovery, active-active,\ndistributed signing (docs)")]
+    for i, (ic, lab) in enumerate(ucs):
+        row(d, f"u{i}", 30 + i * 305, 430, 295, ic, lab, h=54, isize=34, size=10)
+    d.box("tip", 20, 520, 920, 66, "Docs: \"Multi-Region keys are not global\"; create one only when you plan to replicate it. For most needs a single-Region key is the best fit\n"
+          "(data stays in one Region).  Exam: \"decrypt in another Region with low latency, same key\" → multi-Region key.", "exam", size=10, align="left")
+    return d
+
+
+def sec_client_side_global():
+    d = Diagram("sec-05-client-side-global-tables-aurora", 960, 520, "Client-side encryption with multi-Region keys: DynamoDB Global Tables and Global Aurora")
+    for i, (title, db, lib, extra) in enumerate([
+            ("DynamoDB Global Tables", "dynamodb", "Amazon DynamoDB Encryption Client\n(now: AWS Database Encryption SDK)", "encrypt attribute (e.g. SSN)"),
+            ("Global Aurora", "aurora", "AWS Encryption SDK", "encrypt column; even DB admins\ncan't read it")]):
+        y = 46 + i * 220
+        d.group(f"g{i}", 20, y, 920, 208, title, "aws-security", aws=True, size=12)
+        node(d, f"c{i}", 50, y + 40, "client", "Client app\n(us-east-1)", size=40, w=110)
+        node(d, f"k{i}", 210, y + 40, "kms", "MRK primary\n(us-east-1)", size=40, w=110)
+        node(d, f"d{i}", 380, y + 40, db, "Table\n(us-east-1)", size=40, w=110)
+        node(d, f"d2{i}", 560, y + 40, db, "Replica table\n(ap-southeast-2)", size=40, w=120)
+        node(d, f"k2{i}", 730, y + 40, "kms", "MRK replica\n(ap-southeast-2)", size=40, w=120)
+        node(d, f"c2{i}", 860, y + 40, "client", "Client app\n(ap-southeast-2)", size=40, w=110)
+        d.edge(f"c{i}", f"k{i}", "1. encrypt"); d.edge(f"k{i}", f"d{i}", "2. put\nciphertext")
+        d.edge(f"d{i}", f"d2{i}", "3. replication"); d.edge(f"k2{i}", f"d2{i}", "4. get"); d.edge(f"c2{i}", f"k2{i}", "5. decrypt\n(local)")
+        d.text(f"t{i}", 34, y + 124, 890, 80, f"Library: {lib.replace(chr(10), ' ')} → {extra.replace(chr(10), ' ')} client-side.\n"
+               "The client-side encrypted data is replicated as is to the other Region. Clients there call the LOCAL replica of the multi-Region key\n"
+               "(low-latency API call) to decrypt client-side.  Specific fields are protected; only a client with access to the KMS key (course: \"API key\") can decrypt.", size=9, align="left", valign="top")
+    d.box("tip", 20, 462, 920, 44, "Why multi-Region keys here: same key ID + material in both Regions → no cross-Region KMS call and no re-encryption when data is read in the other Region.",
+          "exam", size=10, align="left", bold_first=False)
+    return d
+
+
+def sec_s3_replication():
+    d = Diagram("sec-06-s3-replication-encryption", 960, 504, "S3 replication and encryption: what is replicated by default, what needs an opt-in")
+    d.group("src", 20, 46, 300, 250, "Source bucket (Region A)", "aws-storage", aws=True, icon="s3", size=12)
+    objs = [("green", "Unencrypted → replicated (default)"), ("green", "SSE-S3 → replicated (default)"),
+            ("yellow", "SSE-C → replicated (new objects;\nexisting ones: Batch Replication)"), ("red", "SSE-KMS / DSSE-KMS → NOT\nreplicated until you opt in")]
+    for i, (c, t) in enumerate(objs):
+        d.box(f"o{i}", 32, 82 + i * 52, 276, 46, t, c, size=9, align="left", auto_icon=False, bold_first=False)
+    d.group("cfg", 340, 46, 300, 250, "Opt-in for SSE-KMS", "aws-security", aws=True, icon="kms", size=12)
+    d.text("cfgt", 352, 80, 282, 210, "1. Replication rule: SourceSelectionCriteria\n   → SseKmsEncryptedObjects = Enabled\n"
+           "2. ReplicaKmsKeyID: the KMS key that encrypts\n   the replica (same Region as destination)\n3. Key policy of the target key allows the role\n"
+           "4. IAM role: kms:Decrypt on the SOURCE key +\n   kms:Encrypt on the TARGET key\n\nKMS throttling (HTTP 503) when KMS requests\nexceed the quota → ask Service Quotas", size=9, align="left", valign="top")
+    d.group("dst", 660, 46, 280, 250, "Destination bucket (Region B)", "aws-storage", aws=True, icon="s3", size=12)
+    node(d, "role", 700, 90, "iam-role", "Replication role", size=40, w=110)
+    node(d, "kb", 840, 90, "kms", "Target KMS key", size=40, w=100)
+    node(d, "b2", 770, 190, "s3-bucket", "Replica objects", size=40, w=110)
+    d.edge("role", "kb", "Encrypt"); d.edge("role", "b2")
+    d.box("mrk", 20, 308, 920, 68, "Multi-Region KMS keys: S3 still treats them as independent keys (course): the object is decrypted and encrypted again.\n"
+          "Docs: S3 encrypts each replica with the related multi-Region key in the destination Region (you still configure ReplicaKmsKeyID).", "yellow", size=10, align="left", auto_icon=False, bold_first=False)
+    d.box("tip", 20, 388, 920, 100, "Exam and docs\n"
+          "• Since 5 Jan 2023 every new upload is encrypted (SSE-S3 at least), so \"unencrypted\" objects are mostly older ones.\n"
+          "• Unencrypted source objects take the destination bucket's default encryption; SSE-S3 / SSE-KMS / DSSE-KMS keep their own type.\n"
+          "• AWS managed keys (aws/s3) can't be used cross-account → cross-account replication of SSE-KMS objects needs a customer managed key.\n"
+          "• \"Replicated objects are SSE-KMS but don't show up\" → enable the SSE-KMS option + kms:Decrypt / kms:Encrypt on the role.\n"
+          "• PutBucketReplication does not check that the KMS key is valid: a wrong key ARN fails later at replication time.", "exam", size=10, align="left")
+    return d
+
+
+def sec_ami_sharing():
+    d = Diagram("sec-07-ami-sharing-kms", 960, 402, "Sharing an AMI encrypted with KMS with another account")
+    d.group("a", 20, 46, 440, 230, "Source account (111111111111)", "aws-compute", aws=True, size=12)
+    node(d, "ami", 60, 90, "ec2-ami", "AMI (snapshot encrypted\nwith KMS key A)", size=44, w=150)
+    node(d, "ka", 300, 90, "kms", "KMS key A\n(customer managed)", size=44, w=140)
+    d.text("at", 32, 176, 420, 96, "1. Modify the image attribute: add a LAUNCH PERMISSION\n   for the target AWS account\n"
+           "2. Share KMS key A (key policy) with the target account /\n   IAM role used to launch", size=9, align="left", valign="top")
+    d.group("b", 480, 46, 460, 230, "Target account (222222222222)", "aws-compute", aws=True, size=12)
+    node(d, "role", 520, 90, "iam-role", "IAM role / user", size=44, w=130)
+    node(d, "ec2", 680, 90, "ec2-instance", "EC2 instance", size=44, w=110)
+    node(d, "kb", 830, 90, "kms", "KMS key B\n(optional)", size=44, w=110)
+    d.edge("ami", "role", "launch permission", points=[(82, 78), (542, 78)]); d.edge("role", "ec2", "launch"); d.edge("ec2", "kb", "re-encrypt\nvolume", dashed=True)
+    d.text("bt", 492, 176, 440, 96, "3. Role needs on key A: kms:DescribeKey, kms:ReEncrypt*,\n   kms:CreateGrant, kms:Decrypt (docs add GenerateDataKey*)\n"
+           "4. When launching, optionally choose a NEW KMS key in its\n   own account to re-encrypt the volumes", size=9, align="left", valign="top")
+    d.box("tip", 20, 288, 920, 100, "Exam and docs\n"
+          "• An AMI encrypted with the AWS managed key (aws/ebs) can't be shared: copy it and re-encrypt with a customer managed key first.\n"
+          "• Two permissions are needed: the AMI launch permission (EC2) AND KMS key access (key policy + IAM in the target).\n"
+          "• Target can also COPY the shared AMI into its own account (and Region) with its own key, so it no longer depends on key A.\n"
+          "• Same idea for EBS snapshots, RDS snapshots and DocumentDB / Neptune cluster snapshots: share the customer managed key with the snapshot.\n"
+          "• Public AMIs can't be encrypted (an encrypted AMI can only be shared with specific accounts / organizations).", "exam", size=10, align="left")
+    return d
+
+
+def sec_ssm_secrets():
+    d = Diagram("sec-08-parameter-store-secrets-manager", 960, 660, "SSM Parameter Store vs AWS Secrets Manager")
+    d.group("ps", 20, 46, 455, 330, "SSM Parameter Store", "aws-mgmt", aws=True, icon="parameter-store", size=12)
+    d.text("pst", 32, 80, 220, 200, "• Secure storage for config\n  and secrets\n• Optional encryption with\n  KMS (SecureString)\n• Serverless, scalable,\n  durable, easy SDK\n"
+           "• Version tracking\n• Security through IAM\n• Notifications: EventBridge\n• CloudFormation integration", size=9, align="left", valign="top")
+    d.box("tree", 262, 80, 200, 200, "/my-department/\n  /my-app/\n    /dev/\n      db-url\n      db-password\n    /prod/\n      db-url\n      db-password\n  /other-app/\n/other-department/",
+          "card", size=9, align="left", auto_icon=False, bold_first=False)
+    square(d, "tree")
+    d.text("pst2", 32, 290, 436, 80, "GetParametersByPath reads a whole branch (e.g. /my-department/my-app/dev/).\n"
+           "Policies (advanced only, max 10 / parameter): Expiration (deletes the parameter),\nExpirationNotification and NoChangeNotification (EventBridge events).", size=9, align="left", valign="top")
+    d.group("sm", 485, 46, 455, 330, "AWS Secrets Manager", "aws-security", aws=True, icon="secrets-manager", size=12)
+    d.text("smt", 497, 80, 436, 290, "• Newer service, meant for storing secrets\n• Force ROTATION every X (as often as every 4 hours,\n  up to 999 days; rate() or cron())\n"
+           "• Managed rotation (no Lambda): RDS, Aurora,\n  DocumentDB master users, Redshift admin, Cognito\n  app client secrets…\n• Other secrets: a Lambda rotation function generates\n  the new secret\n"
+           "• Secrets encrypted with KMS (aws/secretsmanager)\n• Mostly meant for RDS integration\n\nMulti-Region secrets:\n• Replicate a secret to other Regions; rotated value\n  propagates to the read replicas\n"
+           "• Promote a replica to a standalone secret (DR)\n• Use: multi-Region apps, DR, multi-Region DBs", size=9, align="left", valign="top")
+    hdr = ["", "Standard tier", "Advanced tier"]
+    rows = [("Parameters (account / Region)", "10,000", "100,000"), ("Max value size", "4 KB", "8 KB"), ("Parameter policies", "No", "Yes"),
+            ("Share with other accounts", "No", "Yes"), ("Storage price", "Free", "$0.05 / parameter / month"),
+            ("API calls (standard throughput)", "Free", "$0.05 per 10,000")]
+    xs, ws = [20, 260, 410], [240, 150, 200]
+    for c, (x, w) in enumerate(zip(xs, ws)):
+        d.box(f"h{c}", x, 388, w, 26, hdr[c], "aws-mgmt", size=9, bold=True, auto_icon=False, bold_first=False); square(d, f"h{c}")
+    for r, cells in enumerate(rows):
+        for c, (x, w) in enumerate(zip(xs, ws)):
+            d.box(f"t{r}{c}", x, 414 + r * 26, w, 26, cells[c], "card", size=9, auto_icon=False, bold_first=False, bold=(c == 0)); square(d, f"t{r}{c}")
+    d.box("tn", 20, 574, 590, 72, "Advanced can't go back to standard. Default tier can be Intelligent-Tiering.\nHigher throughput: $0.05 per 10,000 API calls for both tiers.\n"
+          "Price: Secrets Manager ≈ $0.40 / secret / month + $0.05 / 10,000 calls (pricing example).", "yellow", size=9, align="left", auto_icon=False, bold_first=False)
+    d.box("tip", 620, 388, 320, 258, "Which one?\n• Need automatic ROTATION of DB\n  passwords → Secrets Manager\n• Secret must be replicated to\n  other Regions → Secrets Manager\n"
+          "• Plain config + a few secrets,\n  cheap / free → Parameter Store\n• Hierarchy, versions, TTL policy\n  on a parameter → Parameter Store\n  (advanced)\n"
+          "• Docs: use Secrets Manager for\n  DB credentials, API keys, tokens", "exam", size=10, align="left")
+    return d
+
+
+def sec_acm():
+    d = Diagram("sec-09-acm-certificates", 960, 640, "AWS Certificate Manager (ACM): TLS certificates for ELB, CloudFront and API Gateway")
+    d.group("flow", 20, 46, 560, 200, "In-flight encryption with ACM", "aws-security", aws=True, icon="cert-manager", size=12)
+    node(d, "u", 50, 96, "users", "Users\n(HTTPS)", size=40, w=90)
+    node(d, "alb", 210, 96, "alb", "ALB / CloudFront /\nAPI Gateway", size=40, w=140)
+    node(d, "acm", 215, 170, "cert-manager", "", size=30, w=60)
+    node(d, "asg", 400, 96, "ec2-instances", "Targets (HTTP inside\nthe VPC)", size=40, w=140)
+    d.edge("u", "alb", "HTTPS"); d.edge("alb", "asg", "HTTP")
+    d.text("acmt", 260, 168, 310, 70, "ACM provisions + renews the cert and loads it\non the ELB (CLB, ALB, NLB), CloudFront, API\nGateway. Not on EC2 directly (can't export a free\npublic cert).", size=9, align="left", valign="top")
+    d.group("pub", 600, 46, 340, 200, "Public vs private, request vs import", "aws-security", aws=True, size=11)
+    d.text("pubt", 612, 80, 322, 160, "• Public TLS certs: FREE; private certs via\n  AWS Private CA\n• Automatic renewal of ACM-issued certs\n"
+           "• Imported certs (made outside ACM): NO auto\n  renewal → import a new one before expiry\n• Daily \"ACM Certificate Approaching Expiration\"\n  EventBridge events: 45 days before (imported /\n  private), 30 days (public); configurable", size=9, align="left", valign="top")
+    d.group("req", 20, 258, 455, 200, "Requesting a public certificate", "aws-security", aws=True, size=12)
+    d.text("reqt", 32, 292, 436, 160, "1. List domain names: FQDN (corp.example.com) or\n   wildcard (*.example.com)\n2. Validation: DNS (CNAME record, preferred for\n   automation) or email (to WHOIS contacts)\n"
+           "3. A few hours to get verified\n4. Enrolled for automatic renewal: 198-day certs renew\n   45 days before expiry (old 395-day certs: 60 days)\n   if in use and the CNAME is still in DNS", size=9, align="left", valign="top")
+    d.group("api", 485, 258, 455, 200, "API Gateway endpoint types + ACM", "aws-appint", aws=True, icon="api-gateway", size=12)
+    d.text("apit", 497, 292, 436, 160, "• Edge-optimized (default): global clients, via\n  CloudFront edge; API still in ONE Region\n  → cert in us-east-1 (where CloudFront is)\n"
+           "• Regional: clients in the same Region; can add your\n  own CloudFront → cert in the SAME Region as the API\n• Private: only from your VPC through an interface\n  VPC endpoint (ENI); resource policy defines access\n"
+           "Custom domain name → CNAME or (better) A-Alias in R53", size=9, align="left", valign="top")
+    d.box("cfg", 20, 470, 920, 50, "AWS Config managed rule acm-certificate-expiration-check flags expiring certificates (your notes: \"acm-certification-check\").\n"
+          "ALB integration: redirect HTTP → HTTPS with a listener rule; HTTPS listener uses the ACM certificate.", "yellow", size=10, align="left", auto_icon=False, bold_first=False)
+    d.box("tip", 20, 532, 920, 94, "Exam\n"
+          "• \"Free HTTPS certificate that renews itself on an ALB / CloudFront\" → ACM.   • \"Cert for CloudFront or edge-optimized API\" → request it in us-east-1.\n"
+          "• \"Imported cert expires, how to be warned?\" → ACM expiration events in EventBridge (or the Config rule) → SNS / Lambda.\n"
+          "• \"TLS on EC2 instances themselves\" → not a free ACM public cert (install your own, or put an ALB in front).", "exam", size=10, align="left")
+    return d
+
+
+def sec_cloudhsm():
+    d = Diagram("sec-10-cloudhsm-vs-kms", 960, 680, "AWS CloudHSM: your own dedicated HSM, and how it compares with KMS")
+    d.group("vpc", 20, 46, 455, 250, "Your VPC (CloudHSM cluster, multi-AZ)", "aws-security", aws=True, icon="vpc", size=12)
+    node(d, "cl", 50, 110, "server", "App + CloudHSM\nClient (SSL)", size=40, w=120)
+    node(d, "h1", 240, 86, "cloudhsm", "HSM 1 (AZ 1)", size=40, w=110)
+    node(d, "h2", 240, 176, "cloudhsm", "HSM 2 (AZ 2)\nkeys synced in cluster", size=40, w=140)
+    node(d, "k", 380, 130, "kms", "KMS custom\nkey store", size=40, w=100)
+    d.edge("cl", "h1"); d.edge("cl", "h2"); d.edge("k", "h1", dashed=True)
+    d.text("vt", 32, 252, 440, 40, "AWS manages the HARDWARE, you manage the KEYS and USERS.\nAt least 2 HSMs in 2 AZs for production (up to 28 / cluster).", size=9, align="left")
+    d.group("who", 485, 46, 455, 250, "Who does what", "aws-security", aws=True, size=12)
+    d.text("whot", 497, 80, 436, 210, "• IAM permissions: CRUD an HSM cluster\n• CloudHSM software (crypto officer / crypto user):\n  manage the keys and the users\n• AWS has NO access to your keys\n"
+           "• Tamper resistant; hsm2m.medium = FIPS 140-3 Level 3\n  (old hsm1.medium = FIPS 140-2 Level 3, being retired)\n• Symmetric and ASYMMETRIC keys (SSL/TLS keys)\n"
+           "• No free tier: pay per HSM hour (~$1.60 in us-east-1)\n• Must use the CloudHSM client software\n  (PKCS#11, JCE, OpenSSL, KSP/CNG)\n• Redshift: DB encryption + key management\n"
+           "• Good option to use with SSE-C\n• AWS services: through a KMS custom key store\n  (EBS, S3, RDS… with keys in CloudHSM; CloudTrail logs)", size=9, align="left", valign="top")
+    hdr = ["Feature", "AWS KMS", "AWS CloudHSM"]
+    rows = [("Tenancy", "Multi-tenant (AWS managed HSMs, API endpoint)", "Single-tenant HSMs, ENI in your VPC"),
+            ("Standard", "FIPS 140-3 Level 3 (course: 140-2 L3)", "FIPS 140-3 L3 on hsm2m (course: 140-2 L3)"),
+            ("Keys", "AWS owned, AWS managed, customer managed", "Customer managed only"),
+            ("Key types", "Symmetric, asymmetric, HMAC, signing", "Symmetric, asymmetric, signing & hashing"),
+            ("Key access", "Regional (multi-Region keys can replicate)", "In your VPC; share across VPCs (peering)"),
+            ("Crypto acceleration", "None", "SSL/TLS offload, Oracle TDE"),
+            ("Access & auth", "AWS IAM + key policies", "You create HSM users + permissions"),
+            ("High availability", "AWS managed service", "You add HSMs in different AZs"),
+            ("Audit", "CloudTrail, CloudWatch", "CloudTrail, CloudWatch, MFA support"),
+            ("Free tier / price", "Yes; $1 / key / month + requests", "No; per HSM hour")]
+    xs, ws = [20, 220, 580], [200, 360, 360]
+    for c, (x, w) in enumerate(zip(xs, ws)):
+        d.box(f"th{c}", x, 308, w, 26, hdr[c], "aws-security", size=9, bold=True, auto_icon=False, bold_first=False); square(d, f"th{c}")
+    for r, cells in enumerate(rows):
+        for c, (x, w) in enumerate(zip(xs, ws)):
+            d.box(f"t{r}{c}", x, 334 + r * 25, w, 25, cells[c], "card", size=9, auto_icon=False, bold_first=False, bold=(c == 0)); square(d, f"t{r}{c}")
+    d.box("tip", 20, 594, 920, 72, "Exam: \"keys must be in a dedicated, single-tenant HSM that you control\", \"AWS must not manage the keys\", \"SSL offload\", \"Oracle TDE\",\n"
+          "\"PKCS#11 / JCE\" → CloudHSM.   Everything else that says \"encryption\" → KMS (AWS blog, Jul 2026: \"Choose AWS KMS for most use cases\").\n"
+          "Neither service lets AWS employees access your key material.", "exam", size=10, align="left")
+    return d
+
+
+def sec_waf():
+    d = Diagram("sec-11-waf", 960, 600, "AWS WAF: Layer 7 (HTTP) web application firewall")
+    d.group("where", 20, 46, 300, 300, "Deploy on (one web ACL per resource)", "aws-security", aws=True, icon="waf", size=11)
+    res = [("alb", "Application Load Balancer"), ("api-gateway", "API Gateway (REST)"), ("cloudfront", "CloudFront (global ACL,\nus-east-1)"),
+           ("appsync", "AppSync GraphQL API"), ("cognito", "Cognito user pool"), ("app-runner", "App Runner, Verified Access,\nAmplify (newer)")]
+    for i, (ic, lab) in enumerate(res):
+        row(d, f"r{i}", 28, 78 + i * 44, 286, ic, lab, h=42, isize=28, size=9)
+    d.group("acl", 340, 46, 600, 300, "Web ACL (now: \"protection pack\") rules", "aws-security", aws=True, icon="waf-rule", size=12)
+    rules = [("ec2-eip", "IP set: up to 10,000 IP addresses per set → use more rules for more IPs"),
+             ("document", "Match HTTP headers, body, URI strings → block SQL injection and cross-site scripting (XSS)"),
+             ("cw-alarm", "Rate-based rules (count requests per IP) → DDoS / brute-force protection"),
+             ("globe", "Size constraints, geo match (block countries)"),
+             ("waf-managed-rule", "Managed rule groups (AWS / Marketplace): IP reputation, anonymous IPs, bots"),
+             ("waf-rule", "Rule group = a reusable set of rules you add to a web ACL")]
+    for i, (ic, lab) in enumerate(rules):
+        row(d, f"w{i}", 348, 78 + i * 44, 586, ic, lab, h=42, isize=28, size=9)
+    d.group("fix", 20, 358, 920, 130, "Fixed IP + WAF with a load balancer", "aws-gen", aws=True, size=12)
+    node(d, "u", 60, 394, "users", "Users", size=40, w=80)
+    node(d, "ga", 230, 394, "global-accelerator", "Global Accelerator\n(2 fixed anycast IPs)", size=40, w=150)
+    node(d, "alb2", 440, 394, "alb", "ALB", size=40, w=80)
+    node(d, "waf2", 580, 394, "waf", "WAF web ACL\non the ALB", size=40, w=120)
+    d.edge("u", "ga"); d.edge("ga", "alb2"); d.edge("waf2", "alb2", "protects", dashed=True)
+    d.text("fixt", 700, 390, 230, 90, "WAF does NOT support the\nNetwork Load Balancer (Layer 4).\nNeed fixed IPs + WAF → Global\nAccelerator in front of an ALB.", size=9, align="left", valign="top")
+    d.box("tip", 20, 500, 920, 86, "Exam and docs\n"
+          "• Web ACLs are Regional, except for CloudFront (global, created in us-east-1).   • A resource can have only ONE web ACL; one web ACL can protect many resources.\n"
+          "• \"Block SQL injection / XSS\", \"rate-limit by IP\", \"block a country at the app layer\" → WAF.   • \"Layer 3/4 flood\" → Shield, not WAF.\n"
+          "• Not on NLB, EC2 directly or Route 53.", "exam", size=10, align="left")
+    return d
+
+
+def sec_shield_fms():
+    d = Diagram("sec-12-shield-firewall-manager", 960, 680, "AWS Shield (DDoS), AWS Firewall Manager, and when to use WAF vs Firewall Manager vs Shield")
+    d.group("std", 20, 46, 300, 230, "AWS Shield Standard", "aws-security", aws=True, icon="shield", size=12)
+    d.text("stdt", 32, 80, 282, 190, "• DDoS = Distributed Denial of Service:\n  many requests at the same time\n• FREE, active for every AWS customer,\n  nothing to enable\n"
+           "• Protects from SYN/UDP floods,\n  reflection attacks and other Layer 3 /\n  Layer 4 attacks", size=9, align="left", valign="top")
+    d.group("adv", 340, 46, 600, 230, "AWS Shield Advanced", "aws-security", aws=True, icon="shield-advanced", size=12)
+    d.text("advt", 352, 80, 290, 190, "• Optional: $3,000 / month per\n  organization (payer account), 1-year\n  commitment, + data transfer fees\n• More sophisticated attacks on:\n"
+           "  EC2 (Elastic IPs), Elastic Load Balancing,\n  CloudFront, Global Accelerator,\n  Route 53", size=9, align="left", valign="top")
+    d.text("advt2", 645, 80, 290, 190, "• 24/7 Shield Response Team (SRT;\n  course: \"DRP\")\n• DDoS cost protection: no higher fees\n  from usage spikes during an attack\n"
+           "• Automatic application layer (L7) DDoS\n  mitigation: creates, evaluates and\n  deploys WAF rules\n• WAF standard fees included for\n  protected resources", size=9, align="left", valign="top")
+    d.group("fms", 20, 288, 920, 190, "AWS Firewall Manager: rules in ALL accounts of an AWS Organization", "aws-security", aws=True, icon="firewall-manager", size=12)
+    pols = [("waf", "WAF rules"), ("shield-advanced", "Shield Advanced"), ("firewall", "Security groups\n(EC2, ALB, ENI)"), ("nacl", "Network ACLs\n(newer)"),
+            ("network-firewall", "AWS Network\nFirewall"), ("dns-firewall", "Route 53 Resolver\nDNS Firewall"), ("generic-app", "3rd party: Palo Alto\nCloud NGFW, Fortigate")]
+    for i, (ic, lab) in enumerate(pols):
+        node(d, f"p{i}", 50 + i * 128, 322, ic, lab, size=40, w=124, lsize=9)
+    d.text("fmst", 34, 404, 900, 70, "Security policy = common set of security rules.  Policies are created per Region (CloudFront = global).  Prerequisites: AWS Organizations,\n"
+           "a Firewall Manager administrator account, AWS Config enabled.  Rules are applied to NEW resources as they are created (good for compliance)\n"
+           "and to new accounts that join the organization / OU.", size=9, align="left", valign="top")
+    hdr = ["AWS WAF", "AWS Firewall Manager", "AWS Shield Advanced"]
+    body = ["Define your web ACL rules here.\nFor granular protection of your\nresources, WAF alone is the right choice.",
+            "Use WAF across accounts, speed up\nWAF configuration, protect NEW\nresources automatically → FMS + WAF.",
+            "Adds SRT support, advanced reporting,\nauto L7 mitigation on top of WAF.\nFrequent DDoS attacks → buy it."]
+    for i in range(3):
+        d.box(f"vh{i}", 20 + i * 307, 490, 305, 26, hdr[i], "aws-security", size=10, bold=True, auto_icon=False, bold_first=False); square(d, f"vh{i}")
+        d.box(f"vb{i}", 20 + i * 307, 516, 305, 64, body[i], "card", size=9, auto_icon=False, bold_first=False); square(d, f"vb{i}")
+    d.box("tip", 20, 592, 920, 74, "WAF, Shield and Firewall Manager are used together.  DDoS best practices (course, AWS whitepaper): edge (CloudFront, Global Accelerator,\n"
+          "Route 53), scale (ELB, Auto Scaling), filter L7 (WAF rate-based + managed rules, CloudFront geo block, Shield Advanced auto mitigation),\n"
+          "reduce attack surface (hide backends behind CloudFront / API Gateway / ELB, security groups + NACLs, Elastic IPs protected by Shield Advanced,\n"
+          "API Gateway edge-optimized or CloudFront + Regional, WAF + API Gateway burst limits, header filtering, API keys).", "exam", size=9, align="left", bold_first=False)
+    return d
+
+
+def sec_guardduty():
+    d = Diagram("sec-13-guardduty", 960, 482, "Amazon GuardDuty: intelligent threat discovery from logs, one click, no agents")
+    d.group("in", 20, 46, 330, 300, "Input data", "aws-security", aws=True, size=12)
+    ins = [("cloudtrail", "CloudTrail management events: unusual\nAPI calls, unauthorized deployments"),
+           ("flow-logs", "VPC Flow Logs: unusual internal traffic,\nunusual IP addresses"),
+           ("route53", "DNS logs: compromised EC2 sending\nencoded data in DNS queries"),
+           ("s3", "Protection plans (optional): S3 data\nevents, EKS, Runtime Monitoring, Malware\n(EC2 / S3 / Backup), RDS, Lambda, AI")]
+    for i, (ic, lab) in enumerate(ins):
+        row(d, f"i{i}", 28, 80 + i * 64, 316, ic, lab, h=60, isize=30, size=9)
+    node(d, "gd", 420, 150, "guardduty", "GuardDuty\n(ML, anomaly detection,\nthreat intelligence)", size=56, w=170)
+    node(d, "eb", 640, 100, "eventbridge", "EventBridge rule\n(findings)", size=44, w=130)
+    node(d, "la", 820, 60, "lambda", "Lambda\n(remediate)", size=40, w=110)
+    node(d, "sns", 820, 160, "sns", "SNS (notify)", size=40, w=110)
+    node(d, "sh", 640, 230, "security-hub", "Security Hub", size=40, w=120)
+    d.edge("i1", "gd"); d.edge("gd", "eb"); d.edge("eb", "la"); d.edge("eb", "sns"); d.edge("gd", "sh")
+    d.box("note", 370, 300, 570, 46, "Foundational sources are read straight from AWS: you don't need to turn on flow logs or a trail yourself.", "green", size=9, align="left", auto_icon=False, bold_first=False)
+    d.box("tip", 20, 358, 920, 110, "Remember\n"
+          "• One click to enable, no software to install; 30-day free trial.  Regional: enable it in every Region you use.\n"
+          "• Course groups \"CloudTrail S3 data events\" with the inputs; docs: S3 data events come from the S3 Protection plan.\n"
+          "• Can protect against CryptoCurrency attacks: dedicated finding (e.g. CryptoCurrency:EC2/BitcoinTool.B).\n"
+          "• Extended Threat Detection (newer) correlates findings into attack sequences, on by default at no extra cost.\n"
+          "• Findings → EventBridge rule → Lambda / SNS; also to Security Hub.\n"
+          "• Exam: \"detect compromised instances / unusual API calls / crypto mining, no agents\" → GuardDuty.  \"Scan for CVEs\" → Inspector, \"PII\" → Macie.", "exam", size=10, align="left")
+    return d
+
+
+def sec_inspector_macie():
+    d = Diagram("sec-14-inspector-macie", 960, 514, "Amazon Inspector (vulnerabilities) and Amazon Macie (sensitive data in S3)")
+    d.group("ins", 20, 46, 455, 340, "Amazon Inspector: automated security assessments", "aws-security", aws=True, icon="inspector", size=12)
+    its = [("ec2-instance", "EC2: SSM agent + agentless EBS snapshot scan\n(hybrid, default); OS vulnerabilities +\nunintended network reachability"),
+           ("ecr", "Container images in ECR: assessed as they are\npushed (and rescanned)"),
+           ("lambda", "Lambda functions: software vulnerabilities in\ncode and package dependencies, when deployed")]
+    for i, (ic, lab) in enumerate(its):
+        row(d, f"n{i}", 28, 80 + i * 62, 440, ic, lab, h=58, isize=32, size=9)
+    d.text("inst", 32, 270, 440, 112, "• ONLY EC2, ECR images, Lambda (+ optional Code Security)\n• Package vulnerabilities from a CVE database; network\n  reachability (EC2)\n"
+           "• Continuous: rescans when a new CVE is published\n• Risk score (Inspector score = CVSS adjusted) for\n  prioritization\n• Findings → Security Hub and EventBridge", size=9, align="left", valign="top")
+    d.group("mac", 485, 46, 455, 340, "Amazon Macie: find sensitive data", "aws-security", aws=True, icon="macie", size=12)
+    node(d, "s3", 520, 92, "s3-bucket", "S3 buckets", size=40, w=100)
+    node(d, "mc", 680, 92, "macie", "Macie\n(analyze)", size=40, w=100)
+    node(d, "eb", 840, 92, "eventbridge", "EventBridge\n(notify)", size=40, w=100)
+    d.edge("s3", "mc", "discover PII"); d.edge("mc", "eb", "findings")
+    d.text("mact", 497, 176, 436, 206, "• Fully managed data security and data privacy\n  service; machine learning + pattern matching\n• Identifies and alerts on sensitive data such as PII,\n"
+           "  financial data, credentials\n• Automated sensitive data discovery + discovery jobs\n• Managed data identifiers + custom ones (regex)\n"
+           "• Policy findings: e.g. a bucket becomes public\n• Findings → EventBridge (kept 90 days), Security Hub\n• 30-day free trial (jobs not included)", size=9, align="left", valign="top")
+    d.box("tip", 20, 398, 920, 100, "Which security service when?\n"
+          "• GuardDuty: THREATS from logs (CloudTrail, VPC Flow Logs, DNS): compromised instance, unusual API calls, crypto mining.\n"
+          "• Inspector: VULNERABILITIES (CVEs) and network exposure in EC2, ECR images and Lambda.\n"
+          "• Macie: SENSITIVE DATA (PII) in S3.\n"
+          "• Security Hub: one place for all these findings + security checks.   • Detective: investigate the root cause of a finding (not in this course section).\n"
+          "• Trap: Inspector doesn't scan S3 or RDS; Macie doesn't scan EC2; GuardDuty doesn't patch anything (EventBridge → Lambda does).", "exam", size=10, align="left")
+    return d
+
+
+SECURITY = [sec_landscape, sec_kms_keys, sec_kms_policies, sec_mrk, sec_client_side_global, sec_s3_replication, sec_ami_sharing,
+            sec_ssm_secrets, sec_acm, sec_cloudhsm, sec_waf, sec_shield_fms, sec_guardduty, sec_inspector_macie]
+
+
 ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_assume, mfa_password,
        security_tools, shared_responsibility,
        global_infra,
@@ -4289,7 +4700,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        ec2_ips, placement_groups, eni_hibernate,
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
-       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY + SECURITY
 
 if __name__ == "__main__":
     force = "--force" in sys.argv

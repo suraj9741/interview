@@ -263,6 +263,16 @@ DRAWIO_AWS.update({  # sheet 19 Advanced Identity
     "iam-policy": ("resource", "policy", SECURITY), "security-hub": ("service", "security_hub", SECURITY),
 })
 
+DRAWIO_AWS.update({  # sheet 20 Security & Encryption
+    "guardduty": ("service", "guardduty", SECURITY), "macie": ("service", "macie", SECURITY),
+    "cloudhsm": ("service", "cloudhsm", SECURITY), "firewall-manager": ("service", "firewall_manager", SECURITY),
+    "network-firewall": ("service", "network_firewall", SECURITY), "dns-firewall": ("resource", "route_53_resolver_dns_firewall", NETWORK),
+    "shield-advanced": ("resource", "shield_shield_advanced", SECURITY), "waf-rule": ("resource", "waf_rule", SECURITY),
+    "waf-managed-rule": ("resource", "waf_managed_rule", SECURITY), "private-ca": ("service", "private_certificate_authority", SECURITY),
+    "kms-xks": ("resource", "key_management_service_external_key_store", SECURITY), "padlock": ("resource", "ssl_padlock", SECURITY),
+    "detective": ("service", "detective", SECURITY), "alert": ("resource", "alert", MGMT), "ssm-agent": ("resource", "agent", MGMT),
+})
+
 
 # draw.io's Kubernetes icons (shape=mxgraph.kubernetes.icon;prIcon=<name>): blue heptagon, white glyph.
 K8S_BLUE = "#326CE5"
