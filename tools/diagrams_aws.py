@@ -4693,6 +4693,487 @@ SECURITY = [sec_landscape, sec_kms_keys, sec_kms_policies, sec_mrk, sec_client_s
             sec_ssm_secrets, sec_acm, sec_cloudhsm, sec_waf, sec_shield_fms, sec_guardduty, sec_inspector_macie]
 
 
+# ---- VPC & Networking (21-vpc-networking.md) --------------------------------------------------------------
+
+
+def vpc_landscape():
+    d = Diagram("vpc-01-vpc-landscape", 1100, 760, "Amazon VPC: the whole section on one page (course hands-on end state)")
+    d.group("reg", 20, 46, 860, 560, "Region", "white", icon="region", dashed=True, size=12)
+    d.group("vpc", 40, 84, 820, 500, "VPC 10.0.0.0/16 (private CIDR, max 5 CIDRs, /16 to /28)", "white", icon="vpc", size=12)
+    d.group("az", 60, 122, 780, 300, "Availability Zone (subnets are tied to ONE AZ)", "az", dashed=True, size=11)
+    d.group("pub", 80, 156, 340, 250, "Public subnet 10.0.0.0/24  (NACL)", "aws-public", icon="public-subnet", size=11)
+    d.group("priv", 480, 156, 340, 250, "Private subnet 10.0.1.0/24  (NACL)", "aws-private", icon="private-subnet", size=11)
+    node(d, "bast", 110, 200, "ec2-instance", "Bastion host /\npublic EC2 (SG)", size=40, w=120, lsize=9)
+    node(d, "nat", 300, 200, "nat-gateway", "NAT gateway\n(or NAT instance)", size=40, w=120, lsize=9)
+    node(d, "rtp", 110, 310, "route-table", "Route table\n0.0.0.0/0 → IGW", size=36, w=120, lsize=9)
+    node(d, "app", 520, 200, "ec2-instance", "Private EC2 (SG)", size=40, w=120, lsize=9)
+    node(d, "srv", 700, 200, "server", "Private server (SG)", size=40, w=120, lsize=9)
+    node(d, "rtq", 520, 310, "route-table", "Route table\n0.0.0.0/0 → NAT GW", size=36, w=130, lsize=9)
+    node(d, "fl", 700, 310, "flow-logs", "VPC Flow Logs\n(VPC / subnet / ENI)", size=36, w=130, lsize=9)
+    node(d, "igw", 230, 440, "igw", "Internet gateway\n(1 per VPC)", size=40, w=130, lsize=9)
+    node(d, "vpce", 470, 440, "vpc-endpoints", "VPC endpoints\n(gateway / interface)", size=40, w=140, lsize=9)
+    node(d, "vgw", 700, 440, "vpn", "Virtual private\ngateway (VGW)", size=40, w=130, lsize=9)
+    d.box("peer", 60, 520, 260, 50, "VPC peering → another VPC\n(non-transitive, no CIDR overlap)", "purple", size=9, align="left", icon="vpc", icon_size=26, bold_first=False)
+    d.box("tgw", 340, 520, 260, 50, "Transit Gateway: hub for\nthousands of VPCs + on-prem", "purple", size=9, align="left", icon="transit-gateway", icon_size=26, bold_first=False)
+    d.box("eigw", 620, 520, 220, 50, "Egress-only IGW:\noutbound-only IPv6", "purple", size=9, align="left", icon="igw", icon_size=26, bold_first=False)
+    node(d, "www", 960, 90, "internet", "Internet", size=44, w=100)
+    node(d, "s3", 960, 210, "s3", "S3 / DynamoDB\n(public AWS services)", size=40, w=130, lsize=9)
+    node(d, "dc", 960, 360, "corp-dc", "Corporate\ndata center", size=44, w=110)
+    node(d, "dx", 960, 500, "direct-connect", "Direct Connect\nlocation", size=40, w=110, lsize=9)
+    d.edge("bast", "app", "SSH", dashed=True, points=[(130, 292), (540, 292)])
+    d.edge("app", "nat", "outbound IPv4")
+    d.edge("nat", "igw")
+    d.edge("igw", "www", points=[(250, 620), (900, 620), (900, 112)])
+    d.edge("vpce", "s3", None, dashed=True, points=[(490, 432), (915, 432), (915, 230)])
+    d.edge("vgw", "dc", "Site-to-Site VPN\n(over internet)")
+    d.edge("vgw", "dx", "DX (private line)", dashed=True)
+    d.box("tip", 20, 640, 1060, 106, "How the pieces fit (VPC section summary)\n"
+          "• CIDR = IP range · VPC = list of IPv4 / IPv6 CIDRs · subnet = a CIDR inside ONE AZ · route tables decide where traffic goes (IGW, NAT GW, peering, endpoints, VGW, TGW).\n"
+          "• Internet gateway = internet in AND out (public subnets).  NAT gateway / NAT instance = OUTBOUND IPv4 only for private subnets.  Egress-only IGW = the same for IPv6.\n"
+          "• Security group = stateful, instance (ENI) level, allow only.  NACL = stateless, subnet level, allow + deny, numbered rules, remember ephemeral ports.\n"
+          "• Private access to AWS services = VPC endpoints.  To another VPC = peering or Transit Gateway.  To on-prem = Site-to-Site VPN (internet) or Direct Connect (private line).",
+          "exam", size=10, align="left")
+    return d
+
+
+def vpc_cidr():
+    d = Diagram("vpc-02-cidr-subnets", 960, 690, "CIDR, private ranges, VPC sizes and the 5 reserved IPs in every subnet")
+    d.group("mask", 20, 46, 450, 410, "Subnet mask → how many IPs (base IP 192.168.0.0)", "purple", size=12)
+    rows = [("/32", "1 (2^0)", "192.168.0.0"), ("/31", "2 (2^1)", "192.168.0.0 → .1"), ("/30", "4 (2^2)", "192.168.0.0 → .3"),
+            ("/29", "8 (2^3)", "192.168.0.0 → .7"), ("/28", "16 (2^4)", "192.168.0.0 → .15"), ("/27", "32 (2^5)", "192.168.0.0 → .31"),
+            ("/26", "64 (2^6)", "192.168.0.0 → .63"), ("/25", "128 (2^7)", "192.168.0.0 → .127"), ("/24", "256 (2^8)", "192.168.0.0 → .255"),
+            ("/16", "65,536 (2^16)", "192.168.0.0 → 192.168.255.255"), ("/0", "all IPs", "0.0.0.0 → 255.255.255.255")]
+    for c, (x, w, h) in enumerate(zip([30, 90, 210], [60, 120, 250], ["Mask", "IPs", "Range"])):
+        d.box(f"mh{c}", x, 80, w, 24, h, "purple", size=10, bold=True, auto_icon=False, bold_first=False); square(d, f"mh{c}")
+        for r, row_ in enumerate(rows):
+            d.box(f"m{r}{c}", x, 104 + r * 26, w, 26, row_[c], "card", size=9, auto_icon=False, bold_first=False, bold=(c == 0)); square(d, f"m{r}{c}")
+    d.text("mt", 30, 394, 430, 56, "Quick memo: /32 no octet can change · /24 last octet ·\n/16 last 2 octets · /8 last 3 octets · /0 all octets.\nIPs = 2^(32 − mask).  0.0.0.0/0 = all IPs, x.x.x.x/32 = one IP.", size=9, align="left", valign="top")
+    d.group("priv", 490, 46, 450, 160, "Private IPv4 ranges (RFC 1918, IANA)", "aws-private", size=12)
+    d.text("pt", 504, 80, 430, 120, "• 10.0.0.0 – 10.255.255.255 (10.0.0.0/8): big networks\n• 172.16.0.0 – 172.31.255.255 (172.16.0.0/12):\n  AWS default VPC = 172.31.0.0/16\n"
+           "• 192.168.0.0 – 192.168.255.255 (192.168.0.0/16): home\n• Everything else on the internet is public", size=10, align="left", valign="top")
+    d.group("lim", 490, 216, 450, 240, "VPC limits (docs, 8 Dec 2026)", "purple", icon="vpc", size=12)
+    d.text("lt", 504, 250, 430, 200, "• VPCs per Region: 5 (adjustable)\n• IPv4 CIDR blocks per VPC: 5 (adjustable up to 50)\n• Each VPC CIDR: /28 (16 IPs) to /16 (65,536 IPs)\n"
+           "• Subnet IPv4 size: also /28 to /16\n• IPv6: Amazon block /56 per VPC, subnets /44 – /64\n• A VPC must have an IPv4 CIDR; public (non-RFC 1918)\n  ranges are allowed but can't be reached directly\n"
+           "• VPC CIDR must NOT overlap your other networks\n  (corporate, peered VPCs)", size=10, align="left", valign="top")
+    d.group("res", 20, 468, 920, 110, "AWS reserves 5 IPs in EVERY subnet (first 4 + last 1).  Example 10.0.0.0/24:", "aws-security", size=12)
+    res = [("10.0.0.0", "network address"), ("10.0.0.1", "VPC router"), ("10.0.0.2", "Amazon-provided DNS"), ("10.0.0.3", "future use"), ("10.0.0.255", "broadcast (not supported,\nso reserved)")]
+    for i, (ip, what) in enumerate(res):
+        d.box(f"r{i}", 34 + i * 180, 500, 172, 66, f"{ip}\n{what}", "card", size=10, auto_icon=False); square(d, f"r{i}")
+    d.box("tip", 20, 590, 920, 86, "Exam tip: need 29 IPs for EC2 instances?\n"
+          "• /27 = 32 IPs − 5 reserved = 27 usable < 29 → too small.      • /26 = 64 IPs − 5 = 59 usable ≥ 29 → choose /26.\n"
+          "• Can't launch an instance in a dual-stack subnet → it ran out of IPv4 addresses (not IPv6): add an IPv4 CIDR and create a new subnet.", "exam", size=10, align="left")
+    return d
+
+
+def vpc_igw_bastion():
+    d = Diagram("vpc-03-igw-route-tables-bastion", 960, 560, "Internet gateway + route tables make a subnet public; a bastion host reaches private instances")
+    d.group("vpc", 20, 46, 600, 340, "VPC", "white", icon="vpc", size=12)
+    d.group("pub", 40, 84, 270, 280, "Public subnet", "aws-public", icon="public-subnet", size=11)
+    d.group("priv", 330, 84, 270, 280, "Private subnet", "aws-private", icon="private-subnet", size=11)
+    node(d, "b", 140, 130, "ec2-instance", "Bastion host\nSG: port 22 from your\ncorporate public CIDR", size=44, w=170, lsize=9)
+    node(d, "rt", 140, 260, "route-table", "Route table: 10.0.0.0/16 local,\n0.0.0.0/0 → igw-id", size=36, w=200, lsize=9)
+    node(d, "p", 440, 130, "ec2-instance", "Private EC2\nSG: port 22 from the\nbastion's SG (or its private IP)", size=44, w=180, lsize=9)
+    node(d, "igw", 640, 150, "igw", "Internet gateway", size=44, w=120)
+    node(d, "u", 820, 150, "users", "You (SSH)", size=44, w=110)
+    d.edge("u", "igw"); d.edge("igw", "b", "SSH :22", points=[(662, 70), (162, 70)]); d.edge("b", "p", "SSH :22")
+    d.group("ig", 640, 230, 300, 156, "Internet gateway (IGW)", "purple", icon="igw", size=11)
+    d.text("igt", 652, 262, 284, 120, "• Lets resources in a VPC reach the internet\n• Scales horizontally, highly available, redundant\n• Created separately from the VPC\n"
+           "• 1 VPC ↔ 1 IGW (and vice versa)\n• On its own it does NOT give internet access:\n  edit the route tables too!", size=9, align="left", valign="top")
+    d.box("pubdef", 20, 398, 920, 50, "A subnet is \"public\" only because its route table has 0.0.0.0/0 (and ::/0) → IGW, and its instances have a public IPv4 / Elastic IP.\n"
+          "Default VPC: every default subnet already has this route and gives instances a public IPv4 + public and private DNS names.", "purple", size=10, align="left", auto_icon=False, bold_first=False)
+    d.box("tip", 20, 460, 920, 86, "Bastion host (course) and newer options (docs)\n"
+          "• Bastion = an EC2 instance in a PUBLIC subnet that you SSH into, then SSH from it to private instances. It does NOT give private instances internet access,\n"
+          "  and it needs no source/destination-check change (that is the NAT instance).   • Lock its SG to your corporate CIDR, never 0.0.0.0/0.\n"
+          "• Newer, no open port 22: SSM Session Manager or EC2 Instance Connect Endpoint (not in this course section).", "exam", size=10, align="left")
+    return d
+
+
+def vpc_nat():
+    d = Diagram("vpc-04-nat-instance-vs-gateway", 960, 680, "NAT instance (old) vs NAT gateway (managed): outbound internet for private subnets")
+    d.group("ni", 20, 46, 450, 220, "NAT instance (outdated, still on the exam)", "aws-compute", icon="ec2-instance", size=12)
+    d.text("nit", 32, 80, 430, 182, "• NAT = Network Address Translation; lets private-subnet\n  EC2 instances reach the internet\n• Launch in a PUBLIC subnet, attach an Elastic IP\n"
+           "• MUST disable the EC2 Source / destination check\n• Route private subnets' 0.0.0.0/0 → the NAT instance\n• Old NAT AMI (Amazon Linux 2018.03): standard support\n"
+           "  ended 31 Dec 2020, maintenance ended 31 Dec 2023\n  → build your own from current Amazon Linux\n• Not HA: ASG multi-AZ + resilient user-data script\n"
+           "• Bandwidth depends on the instance type\n• You manage its SG: in = HTTP/HTTPS from private\n  subnets + SSH from home; out = HTTP/HTTPS to internet", size=9, align="left", valign="top")
+    d.group("ng", 490, 46, 450, 220, "NAT gateway (AWS managed)", "purple", icon="nat-gateway", size=12)
+    d.text("ngt", 502, 80, 430, 182, "• Higher bandwidth, HA, no administration\n• Pay per hour + per GB processed\n• Created in ONE AZ (zonal), uses an Elastic IP\n"
+           "• Can't be used by instances in its own subnet\n• Needs an IGW: private subnet → NAT GW → IGW\n• 5 Gbps, scales automatically to 100 Gbps;\n  1 M packets/s scaling to 10 M (docs)\n"
+           "• No security groups (NACL of its subnet applies)\n• Up to 55,000 connections per IP per destination;\n  up to 8 IPs per NAT gateway\n• NAT64 with DNS64 for IPv6-only clients", size=9, align="left", valign="top")
+    d.group("ha", 20, 278, 920, 170, "NAT gateway with high availability: one NAT gateway PER AZ", "white", icon="region", dashed=True, size=12)
+    for i, az in enumerate(["AZ-A", "AZ-B"]):
+        x = 40 + i * 300
+        d.group(f"az{i}", x, 310, 280, 126, az, "az", dashed=True, size=10)
+        node(d, f"n{i}", x + 30, 338, "nat-gateway", "NAT GW\n(public subnet)", size=36, w=110, lsize=9)
+        node(d, f"e{i}", x + 200, 338, "ec2-instance", "EC2 (private)", size=36, w=90, lsize=9)
+        d.edge(f"e{i}", f"n{i}")
+    node(d, "igw", 660, 320, "igw", "IGW", size=40, w=60)
+    d.edge("n0", "igw", points=[(88, 304), (680, 304)]); d.edge("n1", "igw", points=[(388, 412), (680, 412)])
+    d.text("hat", 730, 310, 200, 128, "Resilient only inside its AZ.\nNo cross-AZ failover needed:\nif an AZ goes down, its\ninstances don't need NAT.\nEach private route table\npoints to ITS AZ's NAT GW.", size=9, align="left", valign="top")
+    hdr = ["", "NAT gateway", "NAT instance"]
+    rows = [("Availability", "HA inside the AZ (one per AZ)", "script to fail over between instances"),
+            ("Bandwidth", "up to 100 Gbps", "depends on instance type"),
+            ("Maintenance", "managed by AWS", "you (software, OS patches)"),
+            ("Cost", "per hour + GB processed", "per hour, instance type/size + network"),
+            ("Public / private IPv4", "yes / yes", "yes / yes"),
+            ("Security groups", "no", "yes"),
+            ("Use as bastion · port forwarding", "no · no", "yes · yes (manual)")]
+    xs, ws = [20, 260, 600], [240, 340, 340]
+    for c, (x, w) in enumerate(zip(xs, ws)):
+        d.box(f"th{c}", x, 460, w, 24, hdr[c], "purple", size=10, bold=True, auto_icon=False, bold_first=False); square(d, f"th{c}")
+        for r, cells in enumerate(rows):
+            d.box(f"t{r}{c}", x, 484 + r * 26, w, 26, cells[c], "card", size=9, auto_icon=False, bold_first=False, bold=(c == 0)); square(d, f"t{r}{c}")
+    d.text("cap", 20, 666, 920, 14, "Table: course slide + docs comparison page (vpc-nat-comparison).", size=8, italic=True)
+    return d
+
+
+def vpc_regional_nat():
+    d = Diagram("vpc-05-regional-nat-gateway", 960, 560, "Regional NAT gateway (RNAT, launched 19 Nov 2025): one NAT gateway for every AZ of the VPC")
+    d.group("vpc", 20, 46, 600, 330, "VPC 10.0.0.0/16", "white", icon="vpc", size=12)
+    d.icon("igw", 282, 80, "igw", 40)
+    d.text("igw-t", 40, 84, 232, 32, "Internet gateway (igw-1234)", size=10, align="right")
+    d.icon("rn", 280, 170, "nat-gateway", 44)
+    d.text("rn-t", 40, 166, 232, 52, "Regional NAT gateway (nat-1234)\nno public subnet needed", size=10, align="right")
+    d.box("rnrt", 360, 162, 180, 60, "RNAT's own route table\n(created automatically)\n0.0.0.0/0 → igw-1234", "card", size=9, auto_icon=False, bold_first=False)
+    for i, az in enumerate(["AZ-A", "AZ-B"]):
+        x = 40 + i * 290
+        d.group(f"az{i}", x, 250, 270, 112, az, "az", dashed=True, size=10)
+        d.group(f"ps{i}", x + 10, 276, 250, 76, f"Private subnet - {'AB'[i]}", "aws-private", icon="private-subnet", size=10)
+        d.text(f"rt{i}", x + 20, 300, 230, 46, "10.0.0.0/16 → local\n0.0.0.0/0 → nat-1234 (one ID)", size=9, align="left", valign="top")
+        d.edge(f"ps{i}", "rn")
+    d.edge("rn", "igw")
+    d.group("fact", 640, 46, 300, 330, "What changes (docs + launch blog)", "purple", icon="nat-gateway", size=11)
+    d.text("ft", 652, 80, 284, 292, "• Highly available NAT gateway associated\n  with the VPC, not a subnet\n• Expands automatically to an AZ when a\n  workload ENI appears there (avg 15-20 min,\n"
+           "  up to 60 min; meanwhile traffic uses an\n  existing AZ) and contracts when it's empty\n• Has its own route table → IGW\n• No public subnets needed to host it\n"
+           "• One route entry / one ID for all AZs\n• Automatic mode (AWS manages EIPs, up to\n  32 IPs per AZ) or manual mode (your EIPs)\n• 5 Gbps per AZ scaling to 100 Gbps\n"
+           "• PUBLIC only: no private NAT (use zonal)\n• Not in GovCloud / China at launch", size=9, align="left", valign="top")
+    d.box("cmp", 20, 388, 920, 70, "Zonal NAT gateway (classic)  vs  Regional NAT gateway\n"
+          "• Zonal: you create one per AZ in a PUBLIC subnet, each private route table points to its own AZ's NAT GW, private NAT supported.\n"
+          "• Regional: one per VPC (up to 5), no public subnet, automatic multi-AZ, one route target, public NAT only.", "purple", size=10, align="left", auto_icon=False)
+    d.box("tip", 20, 470, 920, 76, "Exam\n"
+          "• The course added RNAT to the slides, but SAA-C03 questions written before Nov 2025 assume ZONAL NAT gateways: \"HA NAT\" = one NAT gateway per AZ.\n"
+          "• If an answer mentions a Regional NAT gateway, it is the newer way to get the same HA without per-AZ NAT gateways and public subnets.", "exam", size=10, align="left")
+    return d
+
+
+def vpc_sg_nacl():
+    d = Diagram("vpc-06-sg-nacl-ephemeral", 960, 730, "Security groups vs NACLs, and why NACLs need ephemeral ports")
+    d.group("in", 20, 46, 455, 200, "Incoming request (to EC2)", "aws-security", size=12)
+    d.box("i1", 34, 84, 130, 56, "1 NACL inbound\n(stateless)", "card", size=9, auto_icon=False)
+    d.box("i2", 184, 84, 130, 56, "2 SG inbound\n(stateful)", "card", size=9, auto_icon=False)
+    node(d, "ie", 360, 86, "ec2-instance", "EC2", size=40, w=80)
+    d.box("i3", 184, 170, 280, 60, "3 Reply: SG outbound allowed automatically\n(stateful), but NACL OUTBOUND rules are\nchecked again (stateless)", "card", size=9, auto_icon=False, bold_first=False)
+    d.edge("i1", "i2"); d.edge("i2", "ie"); d.edge("ie", "i3")
+    d.group("out", 485, 46, 455, 200, "Outgoing request (from EC2)", "aws-security", size=12)
+    node(d, "oe", 500, 86, "ec2-instance", "EC2", size=40, w=80)
+    d.box("o1", 600, 84, 130, 56, "1 SG outbound\n(stateful)", "card", size=9, auto_icon=False)
+    d.box("o2", 750, 84, 130, 56, "2 NACL outbound\n(stateless)", "card", size=9, auto_icon=False)
+    d.box("o3", 600, 170, 330, 60, "3 Reply: SG inbound allowed automatically,\nNACL INBOUND rules checked again", "card", size=9, auto_icon=False, bold_first=False)
+    d.edge("oe", "o1"); d.edge("o1", "o2"); d.edge("o2", "o3")
+    hdr = ["", "Security group", "NACL"]
+    rows = [("Level", "instance (ENI)", "subnet (one NACL per subnet)"),
+            ("Rules", "allow only", "allow AND deny"),
+            ("State", "stateful: return traffic auto-allowed", "stateless: return traffic must be allowed (ephemeral ports)"),
+            ("Evaluation", "all rules evaluated", "in order, lowest number first, first match wins"),
+            ("Applies to", "instances you attach it to", "every instance in the associated subnets"),
+            ("Default", "custom SG: no inbound, all outbound", "default NACL: allow all · new custom NACL: deny all")]
+    xs, ws = [20, 150, 470], [130, 320, 470]
+    for c, (x, w) in enumerate(zip(xs, ws)):
+        d.box(f"th{c}", x, 258, w, 24, hdr[c], "aws-security", size=10, bold=True, auto_icon=False, bold_first=False); square(d, f"th{c}")
+        for r, cells in enumerate(rows):
+            d.box(f"t{r}{c}", x, 282 + r * 26, w, 26, cells[c], "card", size=9, auto_icon=False, bold_first=False, bold=(c == 0)); square(d, f"t{r}{c}")
+    d.group("eph", 20, 448, 920, 160, "NACL with ephemeral ports: web tier (public) talks to DB tier (private) on 3306", "purple", size=12)
+    node(d, "web", 60, 490, "ec2-instance", "Web server\nephemeral port 50105", size=40, w=150, lsize=9)
+    node(d, "db", 820, 490, "rds", "DB instance\nport 3306", size=40, w=120, lsize=9)
+    d.box("wn", 200, 482, 260, 112, "Web-NACL\nOUT: TCP 3306 to DB subnet CIDR\nIN: TCP 1024-65535 from DB subnet\nCIDR (the reply on the ephemeral port)", "card", size=9, align="left", auto_icon=False)
+    d.box("dn", 500, 482, 260, 112, "DB-NACL\nIN: TCP 3306 from web subnet CIDR\nOUT: TCP 1024-65535 to web subnet\nCIDR", "card", size=9, align="left", auto_icon=False)
+    d.edge("web", "wn"); d.edge("wn", "dn", both=True); d.text("wdl", 440, 466, 80, 16, ":3306 ⇄ :50105", size=8); d.edge("dn", "db")
+    d.box("tip", 20, 620, 920, 96, "Ephemeral ports and rules to remember\n"
+          "• Client connects to a fixed port (443, 3306) and gets the reply on a random ephemeral port.  IANA & Windows 10 / Server 2008+: 49152-65535 · many Linux\n"
+          "  kernels: 32768-60999 (docs list 32768-61000) · NAT gateway, ELB, Lambda: 1024-65535 → AWS: \"open 1024-65535\".  Create NACL rules for EACH target subnet CIDR.\n"
+          "• NACL rule numbers 1-32766 (lower = higher precedence), last rule \"*\" denies, add rules in steps of 100.  #100 ALLOW 10.0.0.10/32 + #200 DENY same IP → allowed.\n"
+          "• NACLs are the way to BLOCK one IP at the subnet level (SGs can't deny).  Don't modify the default NACL: create custom NACLs.", "exam", size=9, align="left")
+    return d
+
+
+def vpc_peering_endpoints():
+    d = Diagram("vpc-07-peering-endpoints", 960, 720, "VPC peering (VPC ↔ VPC) and VPC endpoints (VPC → AWS services, privately)")
+    d.group("pr", 20, 46, 380, 330, "VPC peering: NOT transitive", "purple", icon="vpc", size=12)
+    node(d, "a", 180, 90, "vpc", "VPC-A", size=40, w=80)
+    node(d, "b", 60, 230, "vpc", "VPC-B", size=40, w=80)
+    node(d, "c", 300, 230, "vpc", "VPC-C", size=40, w=80)
+    d.edge("a", "b", "A–B", both=True); d.edge("a", "c", "A–C", both=True); d.edge("b", "c", "B–C needed too", both=True, dashed=True)
+    d.text("prt", 30, 300, 360, 72, "• Private connection over the AWS network, like one network\n• CIDRs must NOT overlap · update route tables in BOTH VPCs\n"
+           "• Cross-account and cross-Region · reference a peer SG:\n  same Region only (cross-account OK)", size=9, align="left", valign="top")
+    d.group("gw", 420, 46, 250, 330, "Gateway endpoint", "purple", icon="vpc-endpoints", size=12)
+    node(d, "ge", 460, 90, "ec2-instance", "EC2 (private)", size=36, w=90, lsize=9)
+    node(d, "gr", 590, 90, "route-table", "route: pl-id\n→ vpce-id", size=36, w=90, lsize=9)
+    node(d, "gs", 520, 190, "s3", "S3 or DynamoDB", size=40, w=120, lsize=9)
+    d.edge("ge", "gs"); d.edge("gr", "gs", dashed=True)
+    d.text("gwt", 430, 262, 236, 110, "• A route-table TARGET (prefix list)\n• No security group\n• S3 and DynamoDB ONLY\n• FREE\n• Same Region; not from on-prem,\n  peered VPC or other Region", size=9, align="left", valign="top")
+    d.group("if", 690, 46, 250, 330, "Interface endpoint (PrivateLink)", "purple", icon="privatelink", size=10)
+    node(d, "ie", 730, 90, "ec2-instance", "EC2 (private)", size=36, w=90, lsize=9)
+    node(d, "ieni", 860, 90, "eni", "ENI + SG\n(private IP)", size=36, w=90, lsize=9)
+    node(d, "is", 790, 190, "sns", "Most AWS services\n(SNS, SQS, S3, DDB…)", size=40, w=140, lsize=9)
+    d.edge("ie", "ieni"); d.edge("ieni", "is")
+    d.text("ift", 700, 262, 236, 110, "• An ENI in your subnet: attach a SG\n• Private DNS name resolves to it\n• Most services (S3 and DynamoDB too)\n• $ per hour + $ per GB\n"
+           "• Reachable from on-prem (VPN / DX),\n  other VPCs and other Regions", size=9, align="left", valign="top")
+    d.group("why", 20, 388, 920, 150, "Why endpoints: every AWS service has a PUBLIC URL", "white", size=12)
+    node(d, "l1", 50, 424, "lambda", "Lambda / EC2 in a\nprivate subnet", size=40, w=130, lsize=9)
+    node(d, "n1", 260, 424, "nat-gateway", "Option 1: NAT GW\n+ IGW (public, $)", size=40, w=130, lsize=9)
+    node(d, "v1", 470, 424, "vpc-endpoints", "Option 2: gateway\nendpoint (private, free)", size=40, w=140, lsize=9)
+    node(d, "dd", 680, 424, "dynamodb", "DynamoDB", size=40, w=100, lsize=9)
+    d.edge("l1", "n1", dashed=True); d.edge("n1", "dd", dashed=True, points=[(280, 410), (700, 410)]); d.edge("l1", "v1", points=[(70, 520), (490, 520)]); d.edge("v1", "dd")
+    d.text("wt", 790, 420, 144, 110, "Endpoints are redundant,\nscale horizontally and\nremove the need for IGW /\nNAT GW to reach AWS\nservices.", size=9, align="left", valign="top")
+    d.box("tip", 20, 550, 920, 156, "Exam\n"
+          "• S3 or DynamoDB from inside the VPC → Gateway endpoint (preferred \"all the time\" at the exam, free).\n"
+          "• S3 from on-premises (Site-to-Site VPN / Direct Connect), another VPC or another Region → Interface endpoint.\n"
+          "• Endpoint not working? Check the VPC DNS settings (enableDnsSupport / enableDnsHostnames, private DNS) and the route tables.\n"
+          "• Expose YOUR service privately to customer VPCs → AWS PrivateLink (endpoint service): Network Load Balancer on your side + interface endpoint (ENI) on theirs;\n"
+          "  no peering, no internet, no NAT, no route tables.\n"
+          "• Your notes' summary line \"VPC Peering: private access to S3, DynamoDB…\" describes VPC ENDPOINTS, not peering (see Corrections).", "exam", size=10, align="left")
+    return d
+
+
+def vpc_flow_logs():
+    d = Diagram("vpc-08-flow-logs", 960, 700, "VPC Flow Logs: what they capture, the record format, and how to read ACCEPT / REJECT")
+    d.group("lv", 20, 46, 300, 230, "Where and to where", "purple", icon="flow-logs", size=12)
+    d.text("lvt", 32, 80, 284, 192, "• Levels: VPC, subnet, network interface (ENI)\n• Also AWS-managed ENIs: ELB, RDS,\n  ElastiCache, Redshift, WorkSpaces, NAT GW,\n  Transit Gateway, Cloud WAN\n"
+           "• Destinations: S3, CloudWatch Logs,\n  Amazon Data Firehose\n• ACCEPT, REJECT or ALL traffic\n• Not logged: Amazon DNS, DHCP, 169.254.169.254\n  metadata, Time Sync, Windows activation", size=9, align="left", valign="top")
+    d.group("fm", 340, 46, 600, 230, "Default format (version 2), in order", "purple", size=12)
+    f = ["version", "account-id", "interface-id", "srcaddr", "dstaddr", "srcport", "dstport", "protocol", "packets", "bytes", "start", "end", "action", "log-status"]
+    for i, name in enumerate(f):
+        r, c = divmod(i, 5)
+        d.box(f"f{i}", 352 + c * 116, 80 + r * 34, 112, 30, name, "card", size=9, auto_icon=False, bold_first=False, bold=name in ("srcaddr", "dstaddr", "srcport", "dstport", "action")); square(d, f"f{i}")
+    d.text("fmt", 352, 186, 580, 86, "• srcaddr & dstaddr → find the problematic IP · srcport & dstport → the problematic port\n• action → ACCEPT / REJECT because of a security group or NACL\n"
+           "• Analytics on usage patterns or malicious behaviour; query with Athena (S3) or\n  CloudWatch Logs Insights", size=9, align="left", valign="top")
+    d.group("ts", 20, 288, 920, 120, "Troubleshoot SG vs NACL from the ACTION field (SG = stateful, NACL = stateless)", "aws-security", size=12)
+    d.box("t1", 34, 320, 440, 76, "Incoming requests\n• Inbound REJECT → NACL or SG\n• Inbound ACCEPT, outbound REJECT → NACL", "card", size=10, align="left", auto_icon=False)
+    d.box("t2", 488, 320, 440, 76, "Outgoing requests\n• Outbound REJECT → NACL or SG\n• Outbound ACCEPT, inbound REJECT → NACL", "card", size=10, align="left", auto_icon=False)
+    d.group("ar", 20, 420, 920, 150, "Architectures", "white", size=12)
+    node(d, "a1", 40, 456, "flow-logs", "Flow Logs", size=36, w=80, lsize=9)
+    node(d, "a2", 170, 456, "cloudwatch-logs", "CloudWatch Logs", size=36, w=100, lsize=9)
+    node(d, "a3", 300, 456, "cloudwatch", "Contributor Insights\n(top-10 IPs)", size=36, w=120, lsize=9)
+    d.edge("a1", "a2"); d.edge("a2", "a3")
+    node(d, "b2", 470, 456, "cloudwatch-logs", "Metric filter\n(SSH, RDP…)", size=36, w=100, lsize=9)
+    node(d, "b3", 590, 456, "cw-alarm", "CW alarm", size=36, w=80, lsize=9)
+    node(d, "b4", 690, 456, "sns", "SNS", size=36, w=60, lsize=9)
+    d.edge("b2", "b3"); d.edge("b3", "b4")
+    node(d, "c1", 790, 456, "s3-bucket", "S3 →", size=30, w=50, lsize=9)
+    node(d, "c2", 840, 456, "athena", "Athena →", size=30, w=60, lsize=9)
+    node(d, "c3", 895, 456, "quicksight", "QuickSight", size=30, w=70, lsize=9)
+    d.text("art", 34, 524, 900, 40, "Flow Logs → CloudWatch Logs → Contributor Insights · → metric filter → alarm → SNS · → S3 → Athena → QuickSight", size=9, italic=True)
+    d.box("tip", 20, 582, 920, 104, "Permissions to publish to CloudWatch Logs (docs)\n"
+          "• IAM service role trusted by vpc-flow-logs.amazonaws.com with logs:CreateLogGroup, logs:CreateLogStream, logs:PutLogEvents,\n"
+          "  logs:DescribeLogGroups, logs:DescribeLogStreams.   (Your notes: \"logs:CreateLogsGroup, logs:CreateStream, log:PutLogEvents\" → wrong names.)\n"
+          "• Flow logs are metadata, not packet contents (packets → Traffic Mirroring).  Can't change a flow log after creation: delete and recreate.\n"
+          "• Exam: \"which IP is hammering port 22?\" → flow logs + Contributor Insights / Athena.  GuardDuty reads flow logs for threats without you enabling them.", "exam", size=9, align="left")
+    return d
+
+
+def vpc_s2s_vpn():
+    d = Diagram("vpc-09-site-to-site-vpn-cloudhub", 960, 600, "AWS Site-to-Site VPN (over the internet) and AWS VPN CloudHub")
+    d.group("aws", 20, 46, 420, 300, "AWS: VPC", "white", icon="vpc", size=12)
+    d.group("ps", 40, 84, 220, 150, "Private subnet", "aws-private", icon="private-subnet", size=11)
+    node(d, "e", 110, 120, "ec2-instance", "EC2 (SG allows ICMP\nfrom on-prem to ping)", size=40, w=170, lsize=9)
+    d.box("rt", 40, 250, 220, 80, "Route table\nRoute Propagation ENABLED\nfor the VGW (important step!)", "card", size=9, align="left", icon="route-table", icon_size=26, bold_first=True)
+    node(d, "vgw", 330, 150, "vpn", "Virtual private\ngateway (VGW)\ncustom ASN possible", size=44, w=130, lsize=9)
+    d.edge("e", "vgw")
+    d.group("dc", 520, 46, 420, 300, "Corporate data center", "gray", icon="corp-dc", size=12)
+    node(d, "cgw", 560, 150, "router", "Customer gateway\ndevice (public IP)", size=44, w=140, lsize=9)
+    node(d, "nat", 720, 150, "router", "or behind a NAT-T\ndevice → use the NAT\ndevice's public IP", size=44, w=150, lsize=9)
+    node(d, "srv", 870, 150, "server", "Servers", size=40, w=80, lsize=9)
+    d.edge("vgw", "cgw", "VPN connection\n2 IPsec tunnels", both=True)
+    d.text("dct", 532, 250, 400, 88, "• Customer gateway (CGW) = the AWS resource describing your\n  software app or physical device on the customer side\n• Use its public internet-routable IP; behind NAT with NAT\n"
+           "  traversal (NAT-T) → the NAT device's public IP", size=9, align="left", valign="top")
+    d.group("hub", 20, 358, 920, 130, "AWS VPN CloudHub: hub-and-spoke between your sites", "purple", icon="vpn", size=12)
+    node(d, "hvgw", 420, 394, "vpn", "ONE VGW", size=40, w=80, lsize=9)
+    for i, x in enumerate([90, 230, 640, 780]):
+        node(d, f"s{i}", x, 394, "corp-dc", f"Customer\nnetwork {i + 1}", size=36, w=90, lsize=9)
+        d.edge(f"s{i}", "hvgw", dashed=True)
+    d.box("tip", 20, 500, 920, 86, "Remember\n"
+          "• VPN = encrypted, over the PUBLIC internet, set up in minutes.  1.25 Gbps per tunnel (default); newer 5 Gbps \"Large Bandwidth Tunnels\" only on Transit Gateway / Cloud WAN.\n"
+          "• CloudHub: several VPN connections on the SAME VGW + dynamic routing (BGP) + route tables → sites talk to each other; low-cost primary or backup link.\n"
+          "• Newer (Nov 2025): Site-to-Site VPN Concentrator = one Transit Gateway attachment shared by many low-bandwidth sites.", "exam", size=9, align="left")
+    return d
+
+
+def vpc_direct_connect():
+    d = Diagram("vpc-10-direct-connect", 960, 800, "AWS Direct Connect (DX): a dedicated private line from your data center to AWS")
+    d.group("reg", 20, 46, 330, 250, "Region", "white", icon="region", dashed=True, size=12)
+    d.group("vpc", 36, 82, 200, 140, "VPC (private subnet)", "white", icon="vpc", size=11)
+    node(d, "e", 70, 120, "ec2-instance", "EC2", size=36, w=60, lsize=9)
+    node(d, "vgw", 160, 120, "vpn", "VGW", size=36, w=60, lsize=9)
+    node(d, "s3", 70, 236, "s3", "S3, Glacier\n(public)", size=30, w=90, lsize=9)
+    d.group("loc", 380, 46, 260, 250, "AWS Direct Connect location", "gray", icon="direct-connect", size=11)
+    node(d, "ep", 410, 120, "router", "AWS DX\nendpoint\n(AWS cage)", size=36, w=80, lsize=9)
+    node(d, "pr", 540, 120, "router", "Customer or\npartner router\n(cage)", size=36, w=90, lsize=9)
+    d.group("dc", 670, 46, 270, 250, "Corporate data center", "gray", icon="corp-dc", size=11)
+    node(d, "cr", 760, 120, "firewall", "Customer router /\nfirewall", size=40, w=130, lsize=9)
+    d.edge("vgw", "ep", "private VIF (VLAN 1)"); d.edge("s3", "ep", "public VIF (VLAN 2)", dashed=True)
+    d.edge("ep", "pr", "cross connect"); d.edge("pr", "cr")
+    d.text("dxt", 690, 190, 246, 100, "• Access public (S3) AND private\n  (EC2) on the same connection\n• IPv4 and IPv6\n• Use cases: more bandwidth,\n  consistent latency, hybrid", size=9, align="left", valign="top")
+    hdr = ["Connection type", "Speeds (docs)", "How you get it"]
+    rows = [("Dedicated", "1, 10, 100, 400 Gbps", "physical Ethernet port for one customer; request to AWS, completed by DX partners"),
+            ("Hosted", "50, 100, 200, 300, 400, 500 Mbps,\n1, 2, 5, 10, 25 Gbps", "request via a DX partner; capacity added / removed on demand")]
+    xs, ws = [20, 200, 440], [180, 240, 500]
+    for c, (x, w) in enumerate(zip(xs, ws)):
+        d.box(f"th{c}", x, 308, w, 24, hdr[c], "purple", size=10, bold=True, auto_icon=False, bold_first=False); square(d, f"th{c}")
+        for r, cells in enumerate(rows):
+            d.box(f"t{r}{c}", x, 332 + r * 40, w, 40, cells[c], "card", size=9, auto_icon=False, bold_first=False, bold=(c == 0)); square(d, f"t{r}{c}")
+    d.text("lead", 20, 414, 920, 18, "Lead time is often longer than 1 month for a new connection → need it next week? Use Site-to-Site VPN.", size=10, bold=True)
+    d.group("gw", 20, 440, 450, 140, "Direct Connect gateway", "purple", icon="direct-connect", size=11)
+    d.text("gwt", 32, 472, 430, 104, "• One DX to one or more VPCs in MANY Regions\n  (course slide: same account)\n• Global resource: up to 20 VGWs, or 6 transit\n"
+           "  gateways (transit VIF), per DX gateway\n• Example: us-east-1 10.0.0.0/16 + us-west-1\n  172.16.0.0/16 over one DX connection", size=9, align="left", valign="top")
+    d.group("enc", 490, 440, 450, 140, "Encryption", "aws-security", icon="padlock", size=11)
+    d.text("enct", 502, 472, 430, 104, "• Data in transit is NOT encrypted, but it is private\n• DX + VPN = IPsec-encrypted private connection\n  (extra security, slightly more complex)\n"
+           "• Newer: MACsec (layer 2 encryption) on dedicated\n  10 / 100 / 400 Gbps at selected locations", size=9, align="left", valign="top")
+    d.group("res", 20, 592, 920, 120, "Resiliency for critical workloads", "purple", size=11)
+    d.text("rest", 32, 624, 900, 84, "• High resiliency (SLA 99.9%): one connection at EACH of two DX locations.\n"
+           "• Maximum resiliency (SLA 99.99%): separate connections on separate devices in MORE THAN ONE location (2 per location × 2 locations).\n"
+           "• Backup: a second DX (expensive) or a Site-to-Site VPN connection if the primary DX fails.  A LAG on one device is NOT an HA strategy.", size=9, align="left", valign="top")
+    d.box("tip", 20, 724, 920, 62, "Exam\n"
+          "• \"Dedicated, consistent, private, high bandwidth\" → DX.  \"Encrypted\" → DX + VPN.  \"Quick / cheap backup\" → Site-to-Site VPN.  \"Many Regions\" → DX gateway.\n"
+          "• Egress from AWS over DX is cheaper than over the internet, cheapest when the DX location is in the same Region.", "exam", size=9, align="left")
+    return d
+
+
+def vpc_tgw():
+    d = Diagram("vpc-11-transit-gateway", 960, 640, "Transit Gateway: transitive hub-and-spoke for VPCs, VPN and Direct Connect")
+    d.group("hub", 20, 46, 500, 330, "Hub and spoke (star)", "purple", icon="transit-gateway", size=12)
+    node(d, "tgw", 230, 180, "transit-gateway", "Transit Gateway", size=56, w=120)
+    for i, (x, y) in enumerate([(60, 90), (400, 90), (60, 270), (400, 270)]):
+        node(d, f"v{i}", x, y, "vpc", f"VPC {i + 1}", size=36, w=80, lsize=9)
+        d.edge(f"v{i}", "tgw")
+    node(d, "dx", 230, 80, "direct-connect", "DX gateway", size=36, w=100, lsize=9)
+    node(d, "cg", 230, 300, "router", "Customer gateway\n(VPN connection)", size=36, w=130, lsize=9)
+    d.edge("dx", "tgw"); d.edge("cg", "tgw")
+    d.group("f", 540, 46, 400, 330, "Facts", "purple", size=12)
+    d.text("ft", 552, 80, 380, 292, "• Transitive peering between thousands of VPCs and\n  on-premises (up to 5,000 attachments per TGW)\n• Regional resource, can work cross-Region:\n  peer Transit Gateways across Regions\n"
+           "• Share cross-account with Resource Access\n  Manager (RAM)\n• TGW route tables: limit which VPC can talk to which\n• Works with Direct Connect gateway and VPN\n"
+           "• Supports IP MULTICAST (no other AWS service does)\n• Up to 100 Gbps per VPC attachment per AZ (docs)\n• Pay per attachment hour + per GB processed\n"
+           "• Share one Direct Connect between accounts:\n  DX → transit VIF → DX gateway → TGW (shared by RAM)", size=9, align="left", valign="top")
+    d.group("ecmp", 20, 388, 920, 160, "Site-to-Site VPN ECMP (equal-cost multi-path): more VPN bandwidth", "purple", size=12)
+    d.text("ec1", 32, 420, 420, 124, "• Routing strategy: forward a packet over several\n  equally good paths\n• Use case: several Site-to-Site VPN connections to\n  increase bandwidth to AWS\n"
+           "• Needs dynamic routing (BGP); not with static routes", size=9, align="left", valign="top")
+    hdr = ["VPN to virtual private gateway", "VPN to transit gateway (ECMP)"]
+    body = ["1 VPN connection (2 tunnels) = 1.25 Gbps\n(only one tunnel used, no ECMP)\nOne VPC per VPN connection",
+            "1x = 2.5 Gbps (2 tunnels used)\n2x = 5.0 Gbps · 3x = 7.5 Gbps\nmany VPCs\n+ per GB of TGW processed data"]
+    for i in range(2):
+        d.box(f"eh{i}", 470 + i * 230, 420, 228, 24, hdr[i], "purple", size=9, bold=True, auto_icon=False, bold_first=False); square(d, f"eh{i}")
+        d.box(f"eb{i}", 470 + i * 230, 444, 228, 92, body[i], "card", size=9, auto_icon=False, bold_first=False); square(d, f"eb{i}")
+    d.box("tip", 20, 560, 920, 66, "Exam\n"
+          "• \"Many VPCs + on-prem, full mesh is too complex, transitive routing\" → Transit Gateway.  \"Two VPCs only, cheapest\" → VPC peering.\n"
+          "• \"Increase Site-to-Site VPN bandwidth\" → TGW + several VPN connections with ECMP.  \"Multicast\" → Transit Gateway.", "exam", size=10, align="left")
+    return d
+
+
+def vpc_mirroring_ipv6():
+    d = Diagram("vpc-12-mirroring-ipv6-egress-only", 960, 800, "Traffic Mirroring, IPv6 in a VPC, and the egress-only internet gateway")
+    d.group("tm", 20, 46, 920, 190, "VPC Traffic Mirroring: copy packets to security appliances you manage", "purple", size=12)
+    node(d, "sa", 50, 90, "eni", "Source A (ENI)", size=36, w=100, lsize=9)
+    node(d, "sb", 50, 170, "eni", "Source B (ENI)", size=36, w=100, lsize=9)
+    d.box("flt", 200, 120, 170, 60, "Traffic mirror filter\n(optional: only packets of\ninterest, truncate packets)", "card", size=9, auto_icon=False)
+    node(d, "nlb", 440, 120, "nlb", "Target: ENI, NLB or\nGWLB endpoint (newer)", size=40, w=150, lsize=9)
+    node(d, "asg", 620, 120, "ec2-instances", "ASG of EC2 with\nsecurity appliances", size=40, w=130, lsize=9)
+    d.edge("sa", "flt", "in + out"); d.edge("sb", "flt"); d.edge("flt", "nlb", "VXLAN UDP 4789"); d.edge("nlb", "asg")
+    d.text("tmt", 760, 80, 176, 150, "• Source and target in\n  the same VPC or other\n  VPCs (peering) and other\n  accounts\n• Use cases: content\n  inspection, threat\n  monitoring, troubleshooting", size=9, align="left", valign="top")
+    d.group("v6", 20, 248, 450, 230, "IPv6", "purple", size=12)
+    d.text("v6t", 32, 280, 430, 194, "• IPv4: ~4.3 billion addresses (exhausted soon); IPv6:\n  3.4 × 10^38 · 8 groups x:x:x:x:x:x:x:x (hex 0000-ffff)\n"
+           "• :: all zero · 2001:db8:: last 6 zero · ::1234:5678 first 6\n  zero · 2001:db8::1234:5678 middle 4 zero\n• Every Amazon-provided IPv6 address is public and\n"
+           "  internet-routable (newer: private IPv6 via IPAM)\n• A VPC can't drop IPv4: enable IPv6 = DUAL-STACK;\n  instances get a private IPv4 + a public IPv6\n"
+           "  (newer: IPv6-only SUBNETS exist, VPC still has IPv4)\n• Can't launch an instance? No free IPv4 in the subnet\n  → add an IPv4 CIDR + new subnet", size=9, align="left", valign="top")
+    d.group("eo", 490, 248, 450, 230, "Egress-only internet gateway (IPv6 only)", "purple", icon="igw", size=12)
+    node(d, "pub6", 520, 290, "ec2-instance", "Public subnet\n2001:db8::b1c2", size=36, w=110, lsize=9)
+    node(d, "priv6", 790, 290, "ec2-instance", "Private subnet\n2001:db8::e1c3", size=36, w=110, lsize=9)
+    node(d, "ig6", 520, 380, "igw", "IGW: initiate\nboth ways", size=36, w=100, lsize=9)
+    node(d, "eo6", 790, 380, "igw", "Egress-only IGW: internet\ncan't initiate", size=36, w=150, lsize=9)
+    d.edge("pub6", "ig6", both=True, points=[(600, 308), (600, 398)]); d.edge("priv6", "eo6", points=[(880, 308), (880, 398)])
+    d.text("eot", 640, 300, 140, 120, "Like a NAT gateway,\nbut for IPv6: outbound\nonly. IPv6 needs no\nNAT (public anyway).\nUpdate route tables.", size=9, align="left", valign="top")
+    hdr = ["Route table", "Destination → target"]
+    rows = [("Public subnet", "10.0.0.0/16 local · 2001:db8:1234:1a00::/56 local · 0.0.0.0/0 → igw-id · ::/0 → igw-id"),
+            ("Private subnet", "10.0.0.0/16 local · 2001:db8:1234:1a00::/56 local · 0.0.0.0/0 → nat-gateway-id · ::/0 → eigw-id")]
+    for c, (x, w) in enumerate(zip([20, 160], [140, 780])):
+        d.box(f"rh{c}", x, 490, w, 24, hdr[c], "purple", size=10, bold=True, auto_icon=False, bold_first=False); square(d, f"rh{c}")
+        for r, cells in enumerate(rows):
+            d.box(f"rr{r}{c}", x, 514 + r * 30, w, 30, cells[c], "card", size=9, auto_icon=False, bold_first=False, bold=(c == 0)); square(d, f"rr{r}{c}")
+    d.text("ipv", 20, 580, 920, 34, "Example VPC: IPv4 10.0.0.0/16 + IPv6 2001:db8:1234:1a00::/56 · public subnet 10.0.0.0/24 + …1a00::/64 (web server, EIP 198.51.100.1)\n"
+           "· private subnet 10.0.1.0/24 + …1a02::/64.  Private IPv4 traffic leaves through the NAT gateway, private IPv6 traffic through the egress-only IGW.", size=9, align="left")
+    d.box("tip", 20, 624, 920, 162, "Exam\n"
+          "• \"IPv6 instances must reach the internet but not be reachable from it\" → egress-only internet gateway (NOT a NAT gateway).\n"
+          "• \"Copy / inspect real packets\" → Traffic Mirroring.  \"Metadata about IP flows\" → VPC Flow Logs.\n"
+          "• \"Subnet out of addresses\" → it's IPv4 (5 reserved per subnet), not IPv6.\n"
+          "• Your summary line \"Egress-only IGW: link a NAT Gateway\" → it is LIKE a NAT gateway for IPv6; it is not linked to one.\n"
+          "• Internet gateway gives both IPv4 and IPv6 internet access; NAT gateway is for IPv4 targets (plus NAT64 for IPv6-only clients reaching IPv4).",
+          "exam", size=10, align="left")
+    return d
+
+
+def vpc_costs():
+    d = Diagram("vpc-13-network-costs", 960, 790, "Networking costs per GB (course, simplified, us-east-1 examples)")
+    d.group("reg", 20, 46, 620, 200, "Region", "white", icon="region", dashed=True, size=12)
+    for i, x in enumerate([40, 250]):
+        d.group(f"az{i}", x, 80, 190, 150, f"AZ {i + 1}", "az", dashed=True, size=10)
+    node(d, "e1", 70, 110, "ec2-instance", "EC2", size=34, w=60, lsize=9)
+    node(d, "e2", 160, 110, "ec2-instance", "EC2", size=34, w=60, lsize=9)
+    node(d, "e3", 320, 110, "ec2-instance", "EC2", size=34, w=60, lsize=9)
+    d.edge("e1", "e2"); d.text("l12", 44, 176, 180, 30, "same AZ: free (private IP)", size=9)
+    d.edge("e2", "e3"); d.text("l23", 256, 168, 180, 44, "AZ1 → AZ2 (cross-AZ):\n$0.01 private IP,\n$0.02 public IP / Elastic IP", size=9)
+    d.group("reg2", 460, 80, 170, 150, "Other Region", "white", icon="region", dashed=True, size=10)
+    node(d, "e4", 530, 120, "ec2-instance", "EC2", size=34, w=60, lsize=9)
+    d.edge("e3", "e4"); d.text("l34", 470, 180, 150, 20, "inter-Region: $0.02", size=9)
+    d.text("r1", 660, 60, 280, 186, "• Use PRIVATE IPs instead of public IPs\n  for savings and better network\n  performance\n• Use the same AZ for maximum savings\n  (at the cost of high availability)\n"
+           "• Traffic inside one AZ over private IP:\n  free", size=10, align="left", valign="top")
+    d.group("eg", 20, 258, 920, 120, "Minimizing egress cost: egress (AWS → outside) costs, ingress (→ AWS) is typically free", "purple", size=11)
+    d.text("egt", 32, 290, 900, 84, "• Bad: the 100 MB DB query result leaves AWS to an on-prem app → you pay egress on 100 MB.\n"
+           "• Good: run the application in AWS, only the 50 KB result leaves → egress minimized.  Keep as much internet traffic inside AWS as possible.\n"
+           "• Direct Connect locations co-located in the same AWS Region → lower egress cost.", size=10, align="left", valign="top")
+    d.group("s3", 20, 390, 455, 220, "S3 data transfer pricing (course: analysis for USA)", "aws-storage", icon="s3", size=11)
+    d.text("s3t", 32, 422, 436, 184, "• S3 ingress (from internet): free\n• S3 → internet: $0.09 / GB\n• S3 Transfer Acceleration: +$0.04 to $0.08 / GB on top,\n"
+           "  50-500% faster transfers\n• S3 → CloudFront: $0.00 / GB\n• CloudFront → internet: $0.085 / GB (a bit cheaper than\n  S3), caching = lower latency, S3 request costs ~7x lower\n"
+           "• S3 Cross-Region Replication: $0.02 / GB\n• Mumbai (ap-south-1) rates differ: check the S3 pricing page", size=9, align="left", valign="top")
+    d.group("nat", 485, 390, 455, 220, "NAT gateway vs gateway VPC endpoint (us-east-1)", "purple", icon="vpc-endpoints", size=11)
+    d.text("natt", 497, 422, 436, 184, "Private subnet 1 → NAT GW → IGW → S3\n• $0.045 per NAT gateway hour\n• $0.045 per GB processed by the NAT gateway\n"
+           "• + $0.09 / GB data transfer out to S3 cross-Region\n  ($0.00 to S3 in the same Region)\n\nPrivate subnet 2 → gateway endpoint → S3\n"
+           "• No cost for using the gateway endpoint\n• $0.01 / GB data transfer in/out (same Region, course)", size=9, align="left", valign="top")
+    d.box("tip", 20, 622, 920, 154, "Exam\n"
+          "• \"Cut the NAT gateway bill for S3 / DynamoDB traffic\" → gateway VPC endpoint (free, route table entry).\n"
+          "• \"Cheapest cross-AZ design\" → same AZ + private IPs (but you lose HA).  \"Reduce egress to users\" → CloudFront in front of S3.\n"
+          "• Prices are course examples (us-east-1); real prices depend on the Region and change.  For Mumbai, open the S3 / VPC pricing pages and pick\n"
+          "  Asia Pacific (Mumbai).\n"
+          "• Your note had the heading \"S3 Data Transfer Pricing – Analysis for mumbai\" with nothing under it; the slide is the USA analysis above.", "exam", size=9, align="left")
+    return d
+
+
+def vpc_network_firewall():
+    d = Diagram("vpc-14-network-firewall", 960, 620, "Network protection on AWS and AWS Network Firewall (protect the whole VPC)")
+    d.group("seen", 20, 46, 300, 250, "Already seen", "aws-security", size=12)
+    items = [("nacl", "NACLs (subnet)"), ("firewall", "Security groups (ENI)"), ("waf", "AWS WAF (malicious\nHTTP requests)"),
+             ("shield", "Shield / Shield Advanced\n(DDoS)"), ("firewall-manager", "Firewall Manager\n(across accounts)")]
+    for i, (ic, lab) in enumerate(items):
+        row(d, f"s{i}", 28, 78 + i * 42, 286, ic, lab, h=40, isize=28, size=9)
+    d.group("nf", 340, 46, 600, 250, "AWS Network Firewall: the entire VPC, Layer 3 to Layer 7", "aws-security", icon="network-firewall", size=12)
+    node(d, "nfi", 590, 84, "network-firewall", "Network Firewall\n(firewall endpoints)", size=44, w=150, lsize=9)
+    paths = [("internet", "Inbound from /\noutbound to internet", 380), ("vpc", "VPC to VPC\n(peered VPC)", 520), ("direct-connect", "Direct Connect", 680), ("site-to-site-vpn", "Site-to-Site VPN\n(corporate DC)", 820)]
+    for i, (ic, lab, x) in enumerate(paths):
+        node(d, f"p{i}", x, 190, ic, lab, size=36, w=130, lsize=9)
+        d.edge(f"p{i}", "nfi", both=True)
+    d.text("nft", 354, 254, 580, 38, "Any direction can be inspected.  Course: built on Gateway Load Balancer.  Rules managed centrally\ncross-account by Firewall Manager for many VPCs.", size=9, align="left", valign="top")
+    d.group("fg", 20, 308, 920, 200, "Fine-grained controls", "aws-security", size=12)
+    d.text("fgt", 32, 340, 440, 164, "• Supports 1000s of rules\n• IP & port: e.g. filter 10,000s of IPs\n• Protocol: e.g. block SMB for outbound traffic\n"
+           "• Stateful domain list rule groups: only allow\n  outbound to *.mycorp.com or a third-party repo\n• General pattern matching with regex", size=10, align="left", valign="top")
+    d.text("fgt2", 482, 340, 450, 164, "• Traffic filtering: allow, drop or alert on matches\n• Active flow inspection: intrusion prevention (IPS),\n  like Gateway Load Balancer but all managed by AWS\n"
+           "• Logs of rule matches → S3, CloudWatch Logs,\n  Data Firehose\n• Docs: Suricata-compatible stateful rules,\n  stateless + stateful engines", size=10, align="left", valign="top")
+    d.box("tip", 20, 520, 920, 86, "Which tool?\n"
+          "• Block one IP at the subnet → NACL.  Allow ports per instance → security group.  SQL injection / XSS on ALB, CloudFront, API Gateway → WAF.\n"
+          "• Inspect / filter ALL traffic of a VPC (domains, protocols, IPS) → Network Firewall.  Same rules in every account → Firewall Manager.\n"
+          "• Your own third-party appliances, transparently → Gateway Load Balancer (ELB sheet).", "exam", size=10, align="left")
+    return d
+
+
+VPC = [vpc_landscape, vpc_cidr, vpc_igw_bastion, vpc_nat, vpc_regional_nat, vpc_sg_nacl, vpc_peering_endpoints, vpc_flow_logs,
+       vpc_s2s_vpn, vpc_direct_connect, vpc_tgw, vpc_mirroring_ipv6, vpc_costs, vpc_network_firewall]
+
+
 ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_assume, mfa_password,
        security_tools, shared_responsibility,
        global_infra,
@@ -4700,7 +5181,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        ec2_ips, placement_groups, eni_hibernate,
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
-       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY + SECURITY
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY + SECURITY + VPC
 
 if __name__ == "__main__":
     force = "--force" in sys.argv
