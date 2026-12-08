@@ -4833,7 +4833,7 @@ def vpc_regional_nat():
     d.text("igw-t", 40, 84, 232, 32, "Internet gateway (igw-1234)", size=10, align="right")
     d.icon("rn", 280, 170, "nat-gateway", 44)
     d.text("rn-t", 40, 166, 232, 52, "Regional NAT gateway (nat-1234)\nno public subnet needed", size=10, align="right")
-    d.box("rnrt", 360, 162, 180, 60, "RNAT's own route table\n(created automatically)\n0.0.0.0/0 → igw-1234", "card", size=9, auto_icon=False, bold_first=False)
+    d.box("rnrt", 360, 158, 180, 68, "The RNAT gets its own\nroute table (created\nautomatically):\n0.0.0.0/0 → igw-1234", "card", size=9, auto_icon=False, bold_first=False)
     for i, az in enumerate(["AZ-A", "AZ-B"]):
         x = 40 + i * 290
         d.group(f"az{i}", x, 250, 270, 112, az, "az", dashed=True, size=10)
