@@ -5174,6 +5174,364 @@ VPC = [vpc_landscape, vpc_cidr, vpc_igw_bastion, vpc_nat, vpc_regional_nat, vpc_
        vpc_s2s_vpn, vpc_direct_connect, vpc_tgw, vpc_mirroring_ipv6, vpc_costs, vpc_network_firewall]
 
 
+# ---- sheet 22: Disaster Recovery & Migration ---------------------------------------------------------------
+
+def _table(d, pfx, x0, y0, hdr, rows, ws, rh=34, hcolor="aws-migration", size=9, hh=24):
+    xs = [x0]
+    for w in ws[:-1]:
+        xs.append(xs[-1] + w)
+    for c, (x, w) in enumerate(zip(xs, ws)):
+        d.box(f"{pfx}h{c}", x, y0, w, hh, hdr[c], hcolor, size=10, bold=True, auto_icon=False, bold_first=False); square(d, f"{pfx}h{c}")
+        for r, cells in enumerate(rows):
+            d.box(f"{pfx}{r}_{c}", x, y0 + hh + r * rh, w, rh, cells[c], "card", size=size, auto_icon=False,
+                  bold_first=False, bold=(c == 0)); square(d, f"{pfx}{r}_{c}")
+    return y0 + hh + len(rows) * rh
+
+
+def dr_landscape():
+    d = Diagram("dr-01-dr-migration-landscape", 1100, 650, "Disaster Recovery & Migration: the whole section on one page")
+    d.group("dr", 20, 46, 520, 420, "Disaster recovery (DR)", "aws-storage", size=12)
+    d.text("drk", 32, 76, 500, 56, "Three kinds: on-prem → on-prem (traditional, very expensive) ·\non-prem → AWS (hybrid recovery) · AWS Region A → AWS Region B.\nDefine RPO (how much data you may lose) and RTO (how long you may be down).", size=9, align="left", valign="top")
+    node(d, "rpo", 60, 140, "rpo", "RPO", size=36, w=60, lsize=9)
+    node(d, "rto", 150, 140, "rto", "RTO", size=36, w=60, lsize=9)
+    d.text("strat", 220, 138, 310, 60, "4 strategies, cheapest/slowest → dearest/fastest:\nBackup & Restore → Pilot Light →\nWarm Standby → Multi-Site (active/active)", size=9, align="left", valign="top")
+    row(d, "r1", 40, 210, 240, "aws-backup", "AWS Backup (central backups,\nVault Lock = WORM)")
+    row(d, "r2", 290, 210, 240, "drs", "Elastic Disaster Recovery (DRS):\nblock-level replication, failback")
+    row(d, "r3", 40, 260, 240, "route53", "Route 53 / ARC: move DNS\nRegion → Region")
+    row(d, "r4", 290, 260, 240, "aurora", "Aurora Global Database,\nRDS cross-Region replicas")
+    row(d, "r5", 40, 310, 240, "cloudformation", "CloudFormation / Beanstalk:\nre-create the environment")
+    row(d, "r6", 290, 310, 240, "fis", "Chaos: Netflix Simian Army;\nAWS: Fault Injection Service")
+    row(d, "r7", 40, 360, 240, "snowball", "From on-prem: Snowball /\nStorage Gateway")
+    row(d, "r8", 290, 360, 240, "site-to-site-vpn", "Site-to-Site VPN as the\nbackup for Direct Connect")
+    d.text("drn", 32, 414, 500, 44, "Exam: given an RPO / RTO and a budget → pick the cheapest strategy that meets it.", size=9, bold=True, align="left", valign="top")
+    d.group("mg", 560, 46, 520, 420, "Migration", "aws-migration", size=12)
+    row(d, "m1", 580, 80, 240, "app-discovery", "Application Discovery Service:\nplan (agentless / agent)")
+    row(d, "m2", 830, 80, 240, "migration-hub", "Migration Hub: track\n(both closed to new: 7 Nov 2025)")
+    row(d, "m3", 580, 140, 240, "mgn", "Application Migration Service\n(MGN): servers, lift-and-shift")
+    row(d, "m4", 830, 140, 240, "dms", "DMS: databases, source stays\nonline, full load + CDC")
+    row(d, "m5", 580, 200, 240, "schema", "SCT / DMS Schema Conversion:\nschema for a different engine")
+    row(d, "m6", 830, 200, 240, "aurora", "RDS / external MySQL, PostgreSQL\n→ Aurora (snapshot, replica, S3)")
+    row(d, "m7", 580, 260, 240, "ec2-ami", "VM Import/Export: VM ⇄ AMI,\nDR repository for VMs")
+    row(d, "m8", 830, 260, 240, "vmware-cloud", "VMware Cloud on AWS (Broadcom)\n/ Amazon EVS (newer)")
+    row(d, "m9", 580, 320, 240, "snowball", "Big one-time data: Snowball\n(~1 week end to end)")
+    row(d, "m10", 830, 320, 240, "direct-connect", "Ongoing: VPN / DX + DMS\nor DataSync")
+    d.text("mgn2", 572, 378, 500, 80, "Newer than the course: MGN is now called \"AWS Transform MGN\"; AWS Transform\nreplaces Migration Hub / Discovery for new customers; DMS Serverless; SCT is\n\"legacy\" (AWS recommends DMS Schema Conversion); Snowball Edge closed to\nnew customers (7 Nov 2025).", size=9, align="left", valign="top")
+    d.box("tip", 20, 484, 1060, 150, "Which service when (one line each)\n"
+          "• Back up many AWS services from one place, cross-Region / cross-account, nobody may delete → AWS Backup + Vault Lock (compliance mode).\n"
+          "• Recover on-prem or EC2 servers into AWS within minutes, RPO seconds, low cost → AWS Elastic Disaster Recovery (DRS).\n"
+          "• Move live servers to AWS with minimal downtime (rehost / lift-and-shift) → AWS Application Migration Service (MGN).\n"
+          "• Move a database while it stays online, keep syncing changes → DMS (full load + CDC).  Different engine → also convert the schema (SCT / DMS Schema Conversion).\n"
+          "• RDS MySQL / PostgreSQL → Aurora → snapshot restore, or an Aurora read replica promoted when lag = 0.  External MySQL → Percona XtraBackup in S3 (faster) or mysqldump.\n"
+          "• Plan a migration: what servers, how busy, what talks to what → Application Discovery Service (data shown in Migration Hub).\n"
+          "• Keep VMware tools, run in AWS → VMware Cloud on AWS.  Bring VM images in and out → VM Import/Export.\n"
+          "• 200 TB over 100 Mbps = 185 days → Snowball (~1 week).  Lowest RTO + RPO, money no object → Multi-Site active/active.",
+          "exam", size=9, align="left")
+    return d
+
+
+def dr_rpo_rto():
+    d = Diagram("dr-02-rpo-rto-strategies", 1100, 640, "RPO and RTO, and the four DR strategies on one scale")
+    d.box("past", 40, 60, 380, 40, "← data written before the disaster", "card", size=10, auto_icon=False)
+    d.box("dis", 440, 52, 200, 56, "DISASTER", "red", size=14, bold=True, auto_icon=False)
+    d.box("fut", 660, 60, 400, 40, "back up and running → ", "card", size=10, auto_icon=False)
+    node(d, "rpo", 230, 120, "rpo", "RPO = data loss\n(time from the last good\nrecovery point to the disaster)", size=40, w=220, lsize=9)
+    node(d, "rto", 830, 120, "rto", "RTO = downtime\n(time from the disaster to\nservice restored)", size=40, w=220, lsize=9)
+    d.edge("rpo", "dis", "how far back?", dashed=True)
+    d.edge("dis", "rto", "how long down?", dashed=True)
+    d.text("def", 40, 230, 1020, 40, "Docs (Well-Architected): RTO = \"maximum acceptable delay between the interruption of service and restoration of service\".\n"
+           "RPO = \"maximum acceptable time after the last data recovery point\".  Lower RPO / RTO = more money.", size=9, align="left", valign="top")
+    hdr = ["Strategy", "What runs in the DR site", "RPO (docs)", "RTO (docs)", "Cost"]
+    rows = [("Backup & Restore", "nothing; only backups (snapshots, S3, Glacier, AWS Backup)", "hours", "24 hours or less", "$"),
+            ("Pilot Light", "data layer live + replicated; app servers switched off / not deployed", "minutes", "tens of minutes", "$$"),
+            ("Warm Standby", "full system, scaled down but working; scale up on failover", "seconds", "minutes", "$$$"),
+            ("Multi-Site / Hot Site\n(active/active)", "full production scale in both sites, both take traffic", "near zero", "potentially zero", "$$$$")]
+    y = _table(d, "t", 40, 284, hdr, rows, [190, 450, 120, 160, 100], rh=33, hcolor="aws-storage")
+    d.box("arrow", 40, y + 10, 1020, 30, "→  faster RTO / lower RPO, more cost and complexity  →", "blue", size=11, bold=True, auto_icon=False)
+    d.box("tip", 40, y + 54, 1020, 92, "Exam\n"
+          "• Hot standby (docs) = recovery Region at full capacity but serving no traffic until failover.  Elastic Disaster Recovery = RPO seconds / RTO minutes\n"
+          "  at pilot-light cost.  Backup & Restore with PITR can get RPO down to ~5 minutes.\n"
+          "• Course wording: Multi-Site = \"very low RTO (minutes or seconds), very expensive\".  The numbers in this table are from the Well-Architected Reliability pillar\n"
+          "  (REL13-BP02); the DR whitepaper only says \"near zero\" for active/active.", "exam", size=9, align="left")
+    return d
+
+
+def dr_backup_pilot():
+    d = Diagram("dr-03-backup-restore-pilot-light", 1100, 600, "Backup & Restore (high RPO) vs Pilot Light (small core always on)")
+    d.group("br", 20, 46, 520, 460, "Backup & Restore", "aws-storage", size=12)
+    d.group("dc1", 36, 84, 150, 300, "Corporate DC", "gray", icon="corp-dc", size=10)
+    node(d, "sg", 80, 130, "storage-gateway", "Storage Gateway", size=36, w=110, lsize=9)
+    node(d, "sb", 80, 240, "snowball", "Snowball", size=36, w=110, lsize=9)
+    d.group("aws1", 210, 84, 316, 300, "AWS Cloud", "white", icon="aws-cloud", size=10)
+    node(d, "s3", 250, 130, "s3", "Amazon S3", size=36, w=90, lsize=9)
+    node(d, "gl", 410, 130, "glacier-service", "Glacier", size=36, w=90, lsize=9)
+    node(d, "ebs", 250, 240, "ebs-snapshot", "EBS / Redshift / RDS\nscheduled snapshots", size=36, w=130, lsize=9)
+    node(d, "ami", 410, 240, "ec2-ami", "AMI → EC2\n(restore)", size=36, w=90, lsize=9)
+    d.edge("sg", "s3"); d.edge("sb", "s3", dashed=True); d.edge("s3", "gl", "lifecycle")
+    d.text("brt", 32, 394, 500, 106, "• Nothing runs in the DR site; you restore from backups after the disaster.\n• Cheapest; RPO hours, RTO up to 24 h (docs).  RPO = time since the last backup.\n"
+           "• Backups: EBS snapshots, RDS automated backups / snapshots, S3 / S3 IA /\n  Glacier with lifecycle, Cross-Region Replication, AWS Backup.\n• Re-create the infrastructure with CloudFormation / AMIs.", size=9, align="left", valign="top")
+    d.group("pl", 560, 46, 520, 460, "Pilot Light", "aws-compute", size=12)
+    d.group("dc2", 576, 84, 150, 300, "Corporate DC", "gray", icon="corp-dc", size=10)
+    node(d, "app2", 620, 130, "server", "App servers", size=36, w=110, lsize=9)
+    node(d, "db2", 620, 240, "database", "Primary DB", size=36, w=110, lsize=9)
+    d.group("aws2", 750, 84, 316, 300, "AWS Cloud", "white", icon="aws-cloud", size=10)
+    node(d, "r53", 890, 110, "route53", "Route 53", size=36, w=90, lsize=9)
+    node(d, "ec2", 800, 290, "ec2-instance", "EC2 (NOT running)", size=36, w=120, lsize=9)
+    node(d, "rds", 960, 200, "rds", "RDS (running)", size=36, w=100, lsize=9)
+    d.edge("db2", "rds", "data replication")
+    d.text("plt", 572, 394, 500, 106, "• A small version of the app is always running: the critical core (pilot light).\n• Data layer is live and replicated; app servers are switched off (or not deployed).\n"
+           "• Very similar to Backup & Restore, but faster: critical systems already up.\n• Course: \"very similar to Backup and Restore\".  Docs: RPO minutes, RTO tens of min.\n• On failover: start / deploy the app tier, then switch Route 53.", size=9, align="left", valign="top")
+    d.box("tip", 20, 520, 1060, 66, "Exam\n• \"Cheapest DR, hours of downtime OK\" → Backup & Restore.   \"Core database always replicated, app servers started only in a disaster\" → Pilot Light.\n"
+          "• Pilot light can NOT serve traffic until you act; warm standby can (at reduced capacity).", "exam", size=9, align="left")
+    return d
+
+
+def dr_warm_multi():
+    d = Diagram("dr-04-warm-standby-multi-site", 1100, 804, "Warm Standby vs Multi-Site / Hot Site, and all-AWS Multi-Region")
+    def site(px, title, color, scale, note, active):
+        d.group(f"{px}g", px_x[px], 46, 520, 380, title, color, size=12)
+        x = px_x[px]
+        d.group(f"{px}dc", x + 16, 84, 150, 250, "Corporate DC" + (" (active)" if active else ""), "gray", icon="corp-dc", size=10)
+        node(d, f"{px}rp", x + 60, 130, "server", "Reverse proxy", size=32, w=100, lsize=9)
+        node(d, f"{px}ap", x + 60, 200, "server", "App server", size=32, w=100, lsize=9)
+        node(d, f"{px}db", x + 60, 270, "database", "Primary DB", size=32, w=100, lsize=9)
+        d.group(f"{px}aws", x + 190, 84, 316, 250, "AWS Cloud" + (" (active)" if active else ""), "white", icon="aws-cloud", size=10)
+        node(d, f"{px}r53", x + 330, 112, "route53", "Route 53 (failover)", size=32, w=120, lsize=9)
+        node(d, f"{px}elb", x + 230, 190, "elb", "ELB", size=32, w=70, lsize=9)
+        node(d, f"{px}asg", x + 330, 190, "ec2-autoscaling", f"EC2 Auto Scaling\n({scale})", size=32, w=120, lsize=9)
+        node(d, f"{px}rds", x + 430, 266, "rds", "RDS secondary\n(running)", size=32, w=100, lsize=9)
+        d.edge(f"{px}db", f"{px}rds", "data replication")
+        d.edge(f"{px}elb", f"{px}asg")
+        d.text(f"{px}t", x + 12, 342, 500, 80, note, size=9, align="left", valign="top")
+    px_x = {"w": 20, "m": 560}
+    site("w", "Warm Standby", "aws-compute", "minimum",
+         "• Full system is up and running, but at minimum size.\n• On disaster: scale to production load, switch Route 53.\n• Docs: RPO seconds, RTO minutes.  Can take traffic at once (reduced capacity).", False)
+    site("m", "Multi-Site / Hot Site", "aws-security", "production",
+         "• Full production scale running on AWS AND on-premises (active/active).\n• Very low RTO (minutes or seconds), very expensive.\n• Docs: RPO near zero, RTO potentially zero.", True)
+    d.group("mr", 20, 440, 1060, 250, "All-AWS Multi-Region (active / active)", "aws-gen", size=12)
+    node(d, "r53", 520, 470, "route53", "Route 53 (failover / latency)", size=36, w=180, lsize=9)
+    d.group("ra", 40, 470, 400, 210, "Region A (active)", "white", icon="region", dashed=True, size=10)
+    node(d, "aelb", 70, 520, "elb", "ELB", size=32, w=70, lsize=9)
+    node(d, "aasg", 180, 520, "ec2-autoscaling", "EC2 Auto Scaling\n(production)", size=32, w=120, lsize=9)
+    node(d, "aaur", 300, 600, "aurora", "Aurora Global (primary)", size=32, w=150, lsize=9)
+    d.group("rb", 660, 470, 400, 210, "Region B (active)", "white", icon="region", dashed=True, size=10)
+    node(d, "belb", 690, 520, "elb", "ELB", size=32, w=70, lsize=9)
+    node(d, "basg", 800, 520, "ec2-autoscaling", "EC2 Auto Scaling\n(production)", size=32, w=120, lsize=9)
+    node(d, "baur", 700, 600, "aurora", "Aurora Global (secondary)", size=32, w=160, lsize=9)
+    d.edge("aaur", "baur", "replication < 1 s typical")
+    d.edge("r53", "aelb"); d.edge("r53", "belb")
+    d.text("mrt", 460, 530, 190, 60, "Docs: secondary promoted\nin < 1 minute; up to 5\nsecondary Regions.", size=9, align="center")
+    d.box("tip", 20, 704, 1060, 84, "Exam\n"
+          "• \"Running at minimum capacity, scale up on failover\" → Warm Standby.   \"Both sites take production traffic, RTO seconds\" → Multi-Site (active/active).\n"
+          "• Multi-Region with Aurora Global Database, DynamoDB global tables, S3 replication (bi-directional), CloudFormation StackSets.\n"
+          "• Hot standby = DR Region at full capacity but serving no traffic.  Failover switch: Route 53 health checks, or Application Recovery Controller (ARC).\n"
+          "• Your note said \"aFull Production scale\": it is \"Full production scale\".", "exam", size=9, align="left")
+    return d
+
+
+def dr_drs_mgn():
+    d = Diagram("dr-05-drs-and-mgn", 1100, 690, "AWS Elastic Disaster Recovery (DRS) and Application Migration Service (MGN): same engine")
+    def lane(px, y, title, color, icon, s_lbl, p_lbl, go, back):
+        d.group(f"{px}g", 20, y, 1060, 240, title, color, icon=icon, size=12)
+        d.group(f"{px}src", 40, y + 36, 220, 190, "Data center / any cloud", "gray", icon="corp-dc", size=10)
+        d.text(f"{px}srct", 52, y + 70, 120, 70, "OS\nApps\nDB\nDisks", size=9, align="left", valign="top")
+        node(d, f"{px}ag", 170, y + 90, "ssm-agent", "AWS Replication\nAgent", size=36, w=100, lsize=9)
+        d.group(f"{px}aws", 300, y + 36, 760, 190, "AWS Cloud", "white", icon="aws-cloud", size=10)
+        d.group(f"{px}stg", 320, y + 66, 300, 150, "Staging area subnet", "aws-private", icon="private-subnet", size=10)
+        node(d, f"{px}rs", 350, y + 106, "ec2-instance", "Replication servers\n(low-cost EC2)", size=36, w=120, lsize=9)
+        node(d, f"{px}ev", 500, y + 106, "ebs-volume", "EBS volumes\n(one per source disk)", size=36, w=130, lsize=9)
+        d.group(f"{px}prd", 700, y + 66, 340, 150, "Production / target subnet", "aws-public", size=10)
+        node(d, f"{px}tg", 740, y + 106, "ec2-instance", p_lbl, size=36, w=130, lsize=9)
+        node(d, f"{px}tv", 900, y + 106, "ebs-volume", "Target EBS volumes", size=36, w=120, lsize=9)
+        d.edge(f"{px}ag", f"{px}rs", s_lbl)
+        d.edge(f"{px}ev", f"{px}tg", go)
+        if back:
+            d.edge(f"{px}tg", f"{px}ag", back, dashed=True, points=[(758, y + 200), (188, y + 200)])
+    lane("d", 46, "Elastic Disaster Recovery (DRS), formerly CloudEndure Disaster Recovery", "aws-storage", "drs",
+         "continuous block-level\nreplication (seconds)", "Recovery / drill\nEC2 instances", "recovery (minutes)", "failback")
+    lane("m", 300, "Application Migration Service (MGN), now \"AWS Transform MGN\"; evolution of CloudEndure Migration", "aws-migration", "mgn",
+         "continuous block-level\nreplication", "Test, then cutover\nEC2 instances", "conversion server →\ncutover", None)
+    d.box("cmp", 20, 556, 520, 116, "DRS (disaster recovery)\n"
+          "• Recover physical, virtual and cloud servers into AWS (any Region).\n"
+          "• RPO sub-second / seconds, RTO typically 5-20 minutes (docs).\n"
+          "• Point-in-time snapshots: every 10 min for 1 h, hourly for 24 h,\n  daily for 7 days (daily kept 1-365 days).\n"
+          "• Use: critical DBs (Oracle, MySQL, SQL Server), SAP, ransomware.\n"
+          "• Run drills; fail back to the source when it is fixed.", "aws-storage", size=9, align="left")
+    d.box("cmp2", 560, 556, 520, 116, "MGN (migration)\n"
+          "• Lift-and-shift (rehost): physical, virtual and cloud servers run\n  natively on AWS.  Replaced AWS Server Migration Service (SMS).\n"
+          "• Minimal downtime (cutover windows of minutes), reduced cost.\n"
+          "• Conversion server makes the disks boot on AWS; launch test\n  instances first, then cutover instances.\n"
+          "• One-way move: no failback (that is DRS).", "aws-migration", size=9, align="left")
+    return d
+
+
+def dr_dms():
+    d = Diagram("dr-06-dms-sct", 1100, 735, "DMS (Database Migration Service) and SCT / DMS Schema Conversion")
+    d.group("dc", 20, 46, 220, 220, "Corporate data center", "gray", icon="corp-dc", size=10)
+    node(d, "src", 90, 90, "database", "Oracle DB (source)\nstays available", size=40, w=150, lsize=9)
+    node(d, "sct", 90, 180, "server", "Server with AWS SCT\ninstalled (schema)", size=36, w=150, lsize=9)
+    d.group("reg", 260, 46, 820, 220, "Region", "white", icon="region", dashed=True, size=10)
+    d.group("vpc", 280, 76, 780, 180, "VPC", "white", icon="vpc", size=10)
+    d.group("aza", 300, 106, 260, 140, "AZ A", "az", dashed=True, size=10)
+    node(d, "ri", 380, 140, "dms", "DMS replication instance\n(managed EC2: hosts tasks)", size=40, w=170, lsize=9)
+    d.group("azb", 580, 106, 230, 140, "AZ B", "az", dashed=True, size=10)
+    node(d, "sb", 670, 140, "dms", "Standby replica\n(Multi-AZ)", size=40, w=140, lsize=9)
+    node(d, "tgt", 920, 140, "rds", "Amazon RDS for MySQL\n(target)", size=40, w=150, lsize=9)
+    d.edge("src", "ri", "full load + CDC")
+    d.edge("ri", "sb", "synchronous", dashed=True)
+    d.edge("ri", "tgt", points=[(400, 128), (940, 128)])
+    d.edge("sct", "tgt", "schema conversion", dashed=True, points=[(108, 262), (940, 262)])
+    d.text("fl", 300, 280, 780, 20, "Task types: Full load (existing data) · Full load + CDC (existing + ongoing changes) · CDC only.", size=10, bold=True, align="left")
+    hdr = ["Sources (docs)", "Targets (docs)"]
+    rows = [("On-prem / EC2: Oracle, SQL Server, MySQL, MariaDB, PostgreSQL,\nMongoDB, SAP ASE, IBM Db2 (LUW, z/OS)", "On-prem / EC2: Oracle, SQL Server, MySQL, MariaDB, PostgreSQL,\nSAP ASE, IBM Db2 (incl. RDS for Db2)"),
+            ("Azure SQL Database (+ Managed Instance, Azure PostgreSQL /\nMySQL flexible server), Google Cloud for MySQL / PostgreSQL", "Amazon RDS (all engines) and Aurora"),
+            ("Amazon RDS: all, including Aurora", "Redshift, DynamoDB, S3"),
+            ("Amazon S3", "OpenSearch Service, Kinesis Data Streams, Apache Kafka (MSK)"),
+            ("Amazon DocumentDB", "DocumentDB, Neptune, Redis OSS, Babelfish, Timestream")]
+    y = _table(d, "sr", 20, 310, hdr, rows, [530, 530], rh=33, hcolor="purple")
+    d.box("dms1", 20, y + 14, 520, 150, "DMS facts\n"
+          "• Migrate databases to AWS quickly and securely; resilient, self-healing.\n"
+          "• Source stays available during the migration.\n"
+          "• Homogeneous (Oracle → Oracle) and heterogeneous\n  (SQL Server → Aurora).  Continuous replication with CDC.\n"
+          "• Course: \"create an EC2 instance\" = the DMS replication instance,\n  a managed EC2 instance DMS runs for you (not one you build).\n"
+          "• Newer: DMS Serverless = no instance to size; DMS provisions\n  and scales capacity (DCU = 2 GB RAM) automatically.\n"
+          "• On-prem ⇄ AWS, AWS → AWS, AWS → on-prem.", "card", size=9, align="left")
+    d.box("dms2", 560, y + 14, 520, 150, "Multi-AZ and schema conversion\n"
+          "• Multi-AZ: DMS keeps a synchronous standby replica of the\n  replication instance in another AZ; standby resumes tasks on failure.\n"
+          "• Course: data redundancy, no I/O freezes, fewer latency spikes.\n"
+          "  Docs add: some performance overhead; use it for ongoing (CDC).\n"
+          "• SCT: convert the schema to a different engine.  OLTP: SQL Server /\n  Oracle → MySQL, PostgreSQL, Aurora.  OLAP: Teradata / Oracle →\n  Redshift.  Same engine (PostgreSQL → RDS PostgreSQL) = no SCT.\n"
+          "• Newer: AWS recommends DMS Schema Conversion (in the DMS\n  console); docs call SCT \"legacy\".", "card", size=9, align="left")
+    d.box("tip", 20, y + 178, 1060, 40, "Exam\n• \"Migrate with minimal downtime, keep source running\" → DMS full load + CDC.  \"Different engine\" → SCT (or DMS Schema Conversion) + DMS.  \"Same engine\" → DMS only.", "exam", size=9, align="left")
+    return d
+
+
+def dr_aurora_migrations():
+    d = Diagram("dr-07-rds-aurora-migrations", 1100, 616, "RDS & Aurora migrations: MySQL and PostgreSQL")
+    def col(px, x, eng, ext_lines, s3lbl):
+        d.group(f"{px}g", x, 46, 520, 470, f"{eng} → Aurora {eng}", "aws-storage" if px == "my" else "aws-security", size=12)
+        d.text(f"{px}h1", x + 12, 76, 496, 18, f"From RDS for {eng}", size=10, bold=True, align="left")
+        node(d, f"{px}rds", x + 30, 110, "rds", f"RDS {eng}", size=36, w=90, lsize=9)
+        node(d, f"{px}snap", x + 210, 100, "ebs-snapshot", "Option 1: DB snapshot\n→ restore as Aurora", size=32, w=140, lsize=9)
+        node(d, f"{px}rep", x + 210, 180, "aurora-instance", "Option 2: Aurora read replica\n→ promote when lag = 0", size=32, w=170, lsize=9)
+        node(d, f"{px}aur", x + 430, 140, "aurora", f"Aurora {eng}\ncluster", size=36, w=100, lsize=9)
+        d.edge(f"{px}rds", f"{px}snap"); d.edge(f"{px}rds", f"{px}rep")
+        d.edge(f"{px}snap", f"{px}aur"); d.edge(f"{px}rep", f"{px}aur")
+        d.text(f"{px}h2", x + 12, 262, 496, 18, f"From external {eng} (on-prem / EC2)", size=10, bold=True, align="left")
+        node(d, f"{px}ext", x + 30, 296, "database", f"External {eng}", size=36, w=110, lsize=9)
+        node(d, f"{px}s3", x + 210, 296, "s3", s3lbl, size=36, w=170, lsize=9)
+        node(d, f"{px}aur2", x + 430, 296, "aurora", f"Aurora {eng}", size=36, w=100, lsize=9)
+        d.edge(f"{px}ext", f"{px}s3"); d.edge(f"{px}s3", f"{px}aur2")
+        d.text(f"{px}t", x + 12, 370, 496, 140, ext_lines, size=9, align="left", valign="top")
+    col("my", 20, "MySQL",
+        "• Option 1: Percona XtraBackup → file backup in S3 → create Aurora MySQL from S3.\n"
+        "  Docs: physical, \"considerably faster\" than mysqldump.\n"
+        "• Option 2: create Aurora MySQL, then mysqldump into it (logical, slower).\n"
+        "• Use DMS if both databases are up and running.\n"
+        "• Read replica route: can take time and cost $; same Region and account.",
+        "Percona XtraBackup files\nin S3 → import")
+    col("pg", 560, "PostgreSQL",
+        "• Create a backup, put it in S3, import with the aws_s3 Aurora extension\n"
+        "  (aws_s3.table_import_from_s3 loads CSV / text / binary files into a table).\n"
+        "• Use DMS if both databases are up and running.\n"
+        "• Read replica route: promote when lag = 0; docs: \"several hours per\n  terabyte\", same Region and account; promotion may cause downtime.",
+        "Backup files in S3\n→ aws_s3 extension")
+    d.box("tip", 20, 530, 1060, 70, "Exam\n"
+          "• \"RDS MySQL → Aurora, least effort\" → snapshot restore.  \"Minimal downtime\" → Aurora read replica, promote at lag 0.\n"
+          "• \"On-prem MySQL, large, fast\" → Percona XtraBackup to S3.  \"Small / simple\" → mysqldump.  \"Both online, keep in sync\" → DMS.\n"
+          "• On-prem PostgreSQL → backup to S3 + aws_s3 extension (or DMS).  Different engine (Oracle → Aurora) → DMS + schema conversion.", "exam", size=9, align="left")
+    return d
+
+
+def dr_on_prem():
+    d = Diagram("dr-08-on-prem-strategy", 1100, 730, "On-premises strategy with AWS: plan, move servers, move databases, VMware")
+    d.group("dc", 20, 46, 260, 560, "Corporate data center", "gray", icon="corp-dc", size=11)
+    node(d, "vm", 110, 180, "server", "VMs (VMware, KVM,\nHyper-V, VirtualBox)", size=40, w=160, lsize=9)
+    node(d, "phy", 110, 76, "server", "Physical / virtual\nservers", size=40, w=160, lsize=9)
+    node(d, "db", 110, 310, "database", "Databases", size=40, w=160, lsize=9)
+    node(d, "vc", 110, 420, "vmware-cloud", "vCenter / vSphere\nenvironment", size=40, w=160, lsize=9)
+    node(d, "al", 110, 520, "ec2-ami", "Amazon Linux 2 / 2023\nas a VM image", size=36, w=160, lsize=9)
+    d.group("aws", 320, 46, 760, 560, "AWS Cloud", "white", icon="aws-cloud", size=11)
+    row(d, "plan", 340, 80, 360, "app-discovery", "Application Discovery Service: plan\n(agentless collector / discovery agent)")
+    row(d, "hub", 710, 80, 360, "migration-hub", "Migration Hub: one place to track\neach application migration")
+    row(d, "vmie", 340, 180, 360, "ec2-ami", "VM Import/Export: VM → AMI or instance,\nexport back; DR repository for VM images")
+    row(d, "mgn", 710, 180, 360, "mgn", "Application Migration Service (MGN):\nincremental replication of live servers")
+    row(d, "dms", 340, 290, 360, "dms", "DMS: on-prem → AWS, AWS → AWS,\nAWS → on-prem; many engines")
+    row(d, "drs", 710, 290, 360, "drs", "Elastic Disaster Recovery: DR (not a\nmove) for the same servers")
+    row(d, "vmc", 340, 400, 360, "vmware-cloud", "VMware Cloud on AWS: run vSphere on\nAWS hardware (sold by Broadcom)")
+    row(d, "evs", 710, 400, 360, "evs", "Amazon EVS (newer): VMware Cloud\nFoundation on EC2 bare metal in your VPC")
+    row(d, "tr", 340, 500, 360, "aws-transform", "AWS Transform (May 2025): next-gen\nreplacement for Migration Hub / Discovery")
+    row(d, "evs2", 710, 500, 360, "s3", "VMC on AWS reaches S3, EC2, FSx, RDS,\nRedshift, Direct Connect")
+    d.edge("vm", "vmie"); d.edge("phy", "mgn", points=[(300, 96), (300, 150), (890, 150)]); d.edge("db", "dms"); d.edge("vc", "vmc")
+    d.box("tip", 20, 620, 1060, 96, "Status in Dec 2026 (newer than the course)\n"
+          "• Application Discovery Service and Migration Hub: closed to new customers since 7 Nov 2025 (existing customers OK); AWS points new customers to AWS Transform.\n"
+          "• Application Migration Service renamed \"AWS Transform MGN\".  VMware Cloud on AWS: AWS stopped reselling it on 30 Apr 2024; Broadcom sells it.\n"
+          "• Amazon Linux 2 reached end of support on 30 Jun 2026; AL2023 VM images exist for KVM, VMware and Hyper-V (supported until June 2029).\n"
+          "• Exam still uses the course names: \"plan\" → Discovery Service; \"track\" → Migration Hub; \"rehost servers\" → MGN; \"VM image\" → VM Import/Export.", "exam", size=9, align="left")
+    return d
+
+
+def dr_aws_backup():
+    d = Diagram("dr-09-aws-backup-vault-lock", 1100, 760, "AWS Backup: backup plans, vaults, cross-Region / cross-account copies and Vault Lock")
+    node(d, "plan", 40, 70, "backup-plan", "Backup plan\n(frequency, window,\ncold storage, retention)", size=44, w=160, lsize=9)
+    d.group("res", 230, 46, 400, 200, "Assign resources (by tag or ID)", "card", size=10)
+    icons = [("ec2-instance", "EC2"), ("ebs-volume", "EBS"), ("s3", "S3"), ("rds", "RDS"), ("aurora", "Aurora"), ("dynamodb", "DynamoDB"),
+             ("documentdb", "DocumentDB"), ("neptune", "Neptune"), ("efs", "EFS"), ("fsx", "FSx"), ("storage-gateway", "Storage GW\n(volume)"), ("redshift", "Redshift")]
+    for i, (ic, lb) in enumerate(icons):
+        node(d, f"i{i}", 250 + (i % 6) * 62, 80 + (i // 6) * 80, ic, lb, size=30, w=62, lsize=8)
+    node(d, "ab", 690, 110, "aws-backup", "AWS Backup", size=44, w=110)
+    node(d, "v", 880, 70, "backup-vault", "Backup vault\n(this Region)", size=40, w=110, lsize=9)
+    node(d, "v2", 880, 190, "backup-vault", "Copy to another Region /\nanother account", size=40, w=140, lsize=9)
+    d.edge("plan", "res"); d.edge("res", "ab"); d.edge("ab", "v"); d.edge("v", "v2", None, dashed=True)
+    hdr = ["Backup plan setting", "Options (course + docs)"]
+    rows = [("Frequency", "every hour (docs), 12 hours, daily, weekly, monthly, cron expression (hourly at most); or continuous"),
+            ("Backup window", "default start 12:30 AM local, start within 8 h, complete within 7 days (docs)"),
+            ("Transition to cold storage", "Never, Days, Weeks, Months, Years; then ≥ 90 days in cold (docs); EBS, EFS, DynamoDB adv., Timestream, VMware…"),
+            ("Retention period", "Always, Days, Weeks, Months, Years (docs: 1 day to 100 years); continuous backups 1-35 days")]
+    y = _table(d, "bp", 20, 270, hdr, rows, [220, 840], rh=30, hcolor="aws-storage")
+    d.group("vl", 20, y + 14, 520, 230, "AWS Backup Vault Lock (WORM)", "aws-security", icon="backup-vault-lock", size=11)
+    d.text("vlt", 32, y + 46, 500, 196, "• Enforces WORM (write once, read many) on every backup in the vault.\n"
+           "• Defends against inadvertent or malicious deletes, and updates that\n  shorten or alter retention periods.\n"
+           "• Governance mode: users with the right IAM permissions can still\n  manage or remove the lock (test it first).\n"
+           "• Compliance mode: grace time ≥ 3 days (72 h); after it the vault and\n  lock are immutable: no user, not root, not AWS can change or delete.\n"
+           "• Course: \"even the root user cannot delete backups when enabled\" =\n  compliance mode after grace time (docs: root is denied in a locked vault).\n"
+           "• Min / max retention 1 to 36,500 days; no extra charge.", size=9, align="left", valign="top")
+    d.group("ft", 560, y + 14, 520, 230, "Features (course list + docs)", "aws-storage", icon="aws-backup", size=11)
+    d.text("ftt", 572, y + 46, 500, 196, "• Fully managed; central, automated; no custom scripts.\n"
+           "• Cross-Region and cross-account backups (Organizations).\n"
+           "• PITR (continuous backup): S3, RDS DB instances, Aurora (and SAP HANA\n  on EC2); not EC2 / EBS.\n"
+           "• On-demand and scheduled backups; tag-based backup policies.\n"
+           "• Also (docs): Redshift, Timestream, CloudFormation stacks, EKS, VMware\n  VMs, on-prem servers via the backup gateway.\n"
+           "• Newer: logically air-gapped vault = always compliance-locked,\n  share with other accounts through AWS RAM.", size=9, align="left", valign="top")
+    d.box("tip", 20, y + 258, 1060, 52, "Exam\n• \"Central backup policy for EC2, RDS, EFS, DynamoDB across accounts / Regions\" → AWS Backup.  \"Nobody, even root, may delete backups for 7 years\" → Vault Lock, compliance mode.", "exam", size=9, align="left")
+    return d
+
+
+def dr_data_transfer():
+    d = Diagram("dr-10-large-data-transfer", 1100, 520, "Transferring a large amount of data into AWS: 200 TB over a 100 Mbps line")
+    node(d, "dc", 40, 90, "corp-dc", "Corporate data center\n200 TB", size=48, w=160)
+    node(d, "inet", 330, 70, "site-to-site-vpn", "Internet / Site-to-Site VPN\n(100 Mbps)", size=36, w=200, lsize=9)
+    node(d, "dx", 330, 170, "direct-connect", "Direct Connect\n(1 Gbps)", size=36, w=200, lsize=9)
+    node(d, "sb", 330, 270, "snowball", "Snowball (device shipped)", size=36, w=200, lsize=9)
+    node(d, "aws", 980, 170, "s3", "AWS (S3)", size=48, w=110)
+    d.edge("dc", "inet"); d.edge("dc", "dx"); d.edge("dc", "sb")
+    d.box("c1", 560, 66, 380, 56, "Setup: immediate\n200 TB × 1000 × 1000 × 8 Mb ÷ 100 Mbps = 16,000,000 s ≈ 185 days", "red", size=9, align="left", auto_icon=False)
+    d.box("c2", 560, 166, 380, 56, "Setup: long one-time (over a month)\n200 TB × 1000 × 8 Gb ÷ 1 Gbps = 1,600,000 s ≈ 18.5 days", "yellow", size=9, align="left", auto_icon=False)
+    d.box("c3", 560, 266, 380, 56, "About 1 week end to end\nCan be combined with DMS (load, then CDC)", "green", size=9, align="left", auto_icon=False)
+    d.edge("inet", "c1"); d.edge("dx", "c2"); d.edge("sb", "c3")
+    d.edge("c1", "aws"); d.edge("c2", "aws"); d.edge("c3", "aws")
+    d.box("on", 40, 350, 1020, 50, "On-going replication / transfers: Site-to-Site VPN or DX with DMS or DataSync.", "blue", size=10, bold=True, auto_icon=False)
+    d.box("tip", 40, 414, 1020, 90, "Exam and real life\n"
+          "• Rule of thumb: if the network would take more than about a week, use Snowball.  Units: 1 byte = 8 bits; TB → GB → MB is × 1000 here (course math).\n"
+          "• Newer than the course: Snowball Edge is closed to new customers since 7 Nov 2025 (existing customers keep it); Snowcone ended 12 Nov 2024, Snowmobile 2024.\n"
+          "  Today AWS points to DataSync (online), AWS Data Transfer Terminal (bring your own disks to an AWS site) or partner devices.\n"
+          "• The exam may still expect \"Snowball\" for a one-time, huge, slow-network transfer; say \"DataSync or Data Transfer Terminal\" in an interview.", "exam", size=9, align="left")
+    return d
+
+
+DR = [dr_landscape, dr_rpo_rto, dr_backup_pilot, dr_warm_multi, dr_drs_mgn, dr_dms, dr_aurora_migrations, dr_on_prem,
+      dr_aws_backup, dr_data_transfer]
+
+
 ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_assume, mfa_password,
        security_tools, shared_responsibility,
        global_infra,
@@ -5181,7 +5539,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        ec2_ips, placement_groups, eni_hibernate,
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
-       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY + SECURITY + VPC
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY + SECURITY + VPC + DR
 
 if __name__ == "__main__":
     force = "--force" in sys.argv

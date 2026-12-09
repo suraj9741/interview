@@ -272,6 +272,24 @@ DRAWIO_AWS.update({  # sheet 20 Security & Encryption
     "kms-xks": ("resource", "key_management_service_external_key_store", SECURITY), "padlock": ("resource", "ssl_padlock", SECURITY),
     "detective": ("service", "detective", SECURITY), "alert": ("resource", "alert", MGMT), "ssm-agent": ("resource", "agent", MGMT),
 })
+# sheet 22 Disaster Recovery & Migration. The pinned stencil set has no "Elastic Disaster Recovery" or
+# "Application Migration Service" icon yet: draw.io's CloudEndure icons (their former products) stand in.
+MIGRATION = "#01A88D"
+PALETTE["aws-migration"] = ("#E6F6F2", "#01A88D")
+DRAWIO_AWS.update({
+    "drs": ("service", "cloudendure_disaster_recovery", MIGRATION), "mgn": ("service", "cloudendure_migration", MIGRATION),
+    "dms": ("service", "database_migration_service", DATABASE), "dms-job": ("resource", "database_migration_workflow_job", DATABASE),
+    "app-discovery": ("service", "application_discovery_service", MIGRATION),
+    "agentless-collector": ("resource", "application_discovery_service_aws_agentless_collector", MIGRATION),
+    "discovery-agent": ("resource", "application_discovery_service_aws_discovery_agent", MIGRATION),
+    "migration-hub": ("service", "migration_hub", MIGRATION), "aws-transform": ("service", "transform", MIGRATION),
+    "vmware-cloud": ("service", "vmware_cloud_on_aws", COMPUTE), "evs": ("service", "elastic_vmware_service", COMPUTE),
+    "backup-vault": ("resource", "backup_vault", STORAGE), "backup-vault-lock": ("resource", "aws_backup_vault_lock", STORAGE),
+    "backup-plan": ("resource", "backup_plan", STORAGE), "backup-restore": ("resource", "backup_restore", STORAGE),
+    "rpo": ("resource", "backup_recovery_point_objective", STORAGE), "rto": ("resource", "backup_recovery_time_objective", STORAGE),
+    "fis": ("service", "fault_injection_simulator", MGMT), "arc": ("service", "application_recovery_controller", NETWORK),
+    "replication": ("resource", "replication", MIGRATION),
+})
 
 
 # draw.io's Kubernetes icons (shape=mxgraph.kubernetes.icon;prIcon=<name>): blue heptagon, white glyph.
