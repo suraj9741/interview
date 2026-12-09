@@ -291,6 +291,24 @@ DRAWIO_AWS.update({
     "replication": ("resource", "replication", MIGRATION),
 })
 
+# sheet 24 Other Services (CloudFormation, SES, Pinpoint, Systems Manager, cost tools, Outposts, Batch, AppFlow, Amplify)
+ENGAGE, COSTMGMT = "#DD344C", "#7AA116"  # draw.io sidebar colours: Business Applications / Front-end, Cloud Financial Mgmt
+PALETTE["aws-engage"] = ("#FDEEF0", "#DD344C")
+DRAWIO_AWS.update({
+    "ses": ("service", "simple_email_service", ENGAGE), "pinpoint": ("service", "pinpoint", ENGAGE),
+    "pinpoint-journey": ("resource", "pinpoint_journey", ENGAGE), "end-user-messaging": ("service", "end_user_messaging", ENGAGE),
+    "amplify": ("service", "amplify", ENGAGE), "appflow": ("service", "appflow", APPINT), "batch": ("service", "batch", COMPUTE),
+    "outposts-rack": ("resource", "outposts_family", COMPUTE), "outposts-server": ("resource", "outposts_1u_and_2u_servers", COMPUTE),
+    "session-manager": ("resource", "systems_manager_session_manager", MGMT), "run-command": ("resource", "run_command", MGMT),
+    "patch-manager": ("resource", "patch_manager", MGMT), "maintenance-windows": ("resource", "maintenance_windows", MGMT),
+    "ssm-documents": ("resource", "documents", MGMT), "state-manager": ("resource", "state_manager", MGMT),
+    "cost-explorer": ("service", "cost_explorer", COSTMGMT), "budgets": ("service", "budgets", COSTMGMT),
+    "cost-management": ("service", "cost_management", COSTMGMT), "cur": ("service", "cost_and_usage_report", COSTMGMT),
+    "savings-plans": ("service", "savings_plans", COSTMGMT),
+    "cfn-template": ("resource", "template", MGMT), "cfn-stack": ("resource", "stack", MGMT),
+    "cfn-change-set": ("resource", "change_set", MGMT), "infra-composer": ("service", "application_composer", MGMT),
+})
+
 
 DRAWIO_AWS.update({  # sheet 23 Solution Architectures (stencil names checked against the aws4 set 9 Dec 2026)
     "batch": ("service", "batch", COMPUTE), "parallel-cluster": ("service", "parallel_cluster", COMPUTE),

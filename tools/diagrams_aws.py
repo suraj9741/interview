@@ -5532,6 +5532,338 @@ DR = [dr_landscape, dr_rpo_rto, dr_backup_pilot, dr_warm_multi, dr_drs_mgn, dr_d
       dr_aws_backup, dr_data_transfer]
 
 
+# ---------- sheet 24: Other Services ----------
+def oth_landscape():
+    d = Diagram("oth-01-other-services-landscape", 1100, 590, "Other Services: the whole section on one page")
+    d.group("iac", 20, 46, 350, 230, "Infrastructure as code", "aws-mgmt", size=12)
+    row(d, "i1", 36, 80, 320, "cloudformation", "CloudFormation: declarative template →\nstack, right order, free for AWS resources")
+    row(d, "i2", 36, 130, 320, "iam-role", "Service role: CloudFormation creates the\nresources; user needs only iam:PassRole")
+    row(d, "i3", 36, 180, 320, "infra-composer", "Infrastructure Composer: diagram of a\ntemplate (console ends 21 Dec 2026)")
+    row(d, "i4", 36, 226, 320, "cfn-stack", "Instance Scheduler on AWS (solution, not a\nservice): stop / start EC2, ASG, RDS by tag")
+    d.group("msg", 385, 46, 330, 230, "Messaging customers", "aws-engage", size=12)
+    row(d, "m1", 401, 80, 300, "ses", "SES: send + receive email at scale,\nDKIM / SPF, API or SMTP")
+    row(d, "m2", 401, 130, 300, "pinpoint", "Pinpoint: campaigns, segments, journeys\n(email, SMS, push, voice, in-app)")
+    row(d, "m3", 401, 180, 300, "end-user-messaging", "Pinpoint support ENDED 30 Oct 2026 →\nEnd User Messaging, SES, Amazon Connect")
+    d.group("ssm", 730, 46, 350, 230, "Systems Manager (SSM Agent on the node)", "aws-mgmt", size=12)
+    row(d, "s1", 746, 80, 320, "session-manager", "Session Manager: shell, no SSH, no\nport 22, no bastion; logs → S3 / CW Logs")
+    row(d, "s2", 746, 126, 320, "run-command", "Run Command: run a document / command\non many nodes, no SSH")
+    row(d, "s3", 746, 172, 320, "patch-manager", "Patch Manager: OS / app / security patches,\ncompliance report")
+    row(d, "s4", 746, 218, 160, "maintenance-windows", "Maintenance\nWindows: when")
+    row(d, "s5", 910, 218, 160, "ssm-automation", "Automation:\nrunbooks")
+    d.group("cost", 20, 290, 350, 136, "Cost management", "aws-storage", size=12)
+    row(d, "c1", 36, 324, 320, "cost-explorer", "Cost Explorer: visualise, custom reports,\nSavings Plan advice, forecast 18 months")
+    row(d, "c2", 36, 376, 320, "cost-management", "Cost Anomaly Detection: ML, no thresholds\nto define, root cause, SNS / email alerts")
+    d.group("cmp", 385, 290, 330, 136, "Compute anywhere", "aws-compute", size=12)
+    row(d, "o1", 401, 324, 300, "outposts", "Outposts: AWS racks / servers in YOUR\ndata center, same APIs (hybrid)")
+    row(d, "o2", 401, 376, 300, "batch", "Batch: 100,000s of batch jobs, Docker\nimages, EC2 / Spot / Fargate, no time limit")
+    d.group("app", 730, 290, 350, 136, "SaaS data and apps", "aws-appint", size=12)
+    row(d, "a1", 746, 324, 320, "appflow", "AppFlow: SaaS (Salesforce, SAP, Zendesk,\nSlack, ServiceNow) ⇄ S3, Redshift, Snowflake")
+    row(d, "a2", 746, 376, 320, "amplify", "Amplify: build + host full-stack web /\nmobile apps, Git-connected CI/CD")
+    d.box("tip", 20, 440, 1060, 134, "Which service when (one line each)\n"
+          "• Re-create the same infrastructure many times / in another Region, reviewed as code → CloudFormation.  User must not get s3:* etc. → CloudFormation service role + iam:PassRole.\n"
+          "• Transactional / bulk / marketing EMAIL, deliverability (DKIM, SPF) → SES.   Targeted multi-channel CAMPAIGNS with segments and templates → Pinpoint (exam) / Amazon Connect (today).\n"
+          "• Shell into EC2 or on-prem servers with no port 22, no keys, sessions logged → SSM Session Manager.   Same command on 500 instances → Run Command.\n"
+          "• Patch fleets on a schedule + compliance report → Patch Manager inside a Maintenance Window.   Restart / create AMI / fix a Config rule automatically → SSM Automation.\n"
+          "• Where is the money going, forecast, which Savings Plan → Cost Explorer.   Alert me on an unusual spike without setting a threshold → Cost Anomaly Detection.\n"
+          "• AWS services on-premises: low latency to local systems, data residency → Outposts.   Long-running containerised batch jobs (> 30 min, big disk) → Batch, not Lambda.\n"
+          "• Copy Salesforce / Zendesk data to S3 or Redshift without writing code → AppFlow.   Front-end team wants auth + API + hosting + CI/CD quickly → Amplify.",
+          "exam", size=9, align="left")
+    return d
+
+
+def oth_cloudformation():
+    d = Diagram("oth-02-cloudformation", 1100, 660, "CloudFormation: declare it once, CloudFormation builds it in the right order")
+    d.group("tpl", 20, 46, 300, 330, "Template (YAML / JSON)", "aws-mgmt", size=12)
+    node(d, "t", 145, 84, "cfn-template", "template", size=44, w=120, lsize=10)
+    d.text("tt", 36, 150, 270, 220, "\"I want…\"\n• a security group\n• two EC2 instances using\n  this security group\n• an S3 bucket\n• a load balancer (ELB) in\n  front of these machines\n\nDeclarative: you say WHAT,\nnot the order or the API calls.", size=10, align="left", valign="top")
+    node(d, "cf", 400, 160, "cloudformation", "CloudFormation\n(create / update / delete)", size=48, w=170, lsize=10)
+    d.edge("t", "cf", "upload")
+    d.group("stk", 560, 46, 520, 330, "Stack (all resources tagged with the stack id)", "white", icon="aws-cloud", size=12)
+    node(d, "sg", 600, 100, "firewall", "1. security group", size=36, w=120, lsize=9)
+    node(d, "e1", 740, 100, "ec2-instance", "2. EC2 instance", size=36, w=110, lsize=9)
+    node(d, "e2", 860, 100, "ec2-instance", "2. EC2 instance", size=36, w=110, lsize=9)
+    node(d, "lb", 800, 220, "elb", "3. load balancer", size=36, w=110, lsize=9)
+    node(d, "b", 980, 100, "s3-bucket", "S3 bucket", size=36, w=90, lsize=9)
+    d.edge("cf", "sg"); d.edge("sg", "e1"); d.edge("e1", "lb", dashed=True); d.edge("e2", "lb", dashed=True)
+    d.text("stt", 576, 290, 500, 80, "CloudFormation works out the order from the references (Ref, GetAtt,\nDependsOn), creates everything, and rolls back if a resource fails.\nDelete the stack → every resource in it is deleted.", size=9, align="left", valign="top")
+    hdr = ["Benefit (course)", "What it means"]
+    rows = [("Infrastructure as code", "no resources created by hand (control); changes reviewed through code"),
+            ("Cost", "stack tag shows what a stack costs; estimate cost from the template;\nDev: delete stacks at 5 PM, re-create at 8 AM, safely"),
+            ("Productivity", "destroy and re-create on the fly; automatic diagram of the template;\ndeclarative (no ordering / orchestration to work out)"),
+            ("Don't re-invent the wheel", "reuse templates from the web and the documentation"),
+            ("Supports (almost) all resources", "everything in the course; \"custom resources\" (Lambda or SNS) for the rest")]
+    y = _table(d, "bt", 20, 392, hdr, rows, [230, 830], rh=34, hcolor="aws-mgmt")
+    d.box("tip", 20, y + 10, 1060, 44, "Exam: \"re-create the same environment in another Region / account\" → CloudFormation (StackSets for many accounts / Regions).  "
+          "CloudFormation itself is free for AWS resources: you pay for what it creates.", "exam", size=9, align="left")
+    return d
+
+
+def oth_service_role():
+    d = Diagram("oth-03-cfn-service-role", 1100, 470, "CloudFormation service role: least privilege for the person, permissions on the role")
+    node(d, "u", 60, 90, "user", "User", size=44, w=120)
+    d.box("up", 20, 160, 200, 70, "User permissions\n- cloudformation:*\n- iam:PassRole", "card", size=10, align="left", auto_icon=False)
+    node(d, "t", 300, 90, "cfn-template", "Template", size=44, w=120)
+    node(d, "cf", 520, 90, "cloudformation", "CloudFormation", size=48, w=140)
+    node(d, "r", 520, 250, "iam-role", "Service role", size=44, w=140)
+    d.box("rp", 640, 250, 200, 50, "Service role permissions\n- s3:*Bucket", "card", size=10, align="left", auto_icon=False)
+    d.group("stk", 760, 60, 320, 220, "Stack", "white", icon="cfn-stack", size=12)
+    node(d, "b", 890, 130, "s3-bucket", "S3 bucket", size=44, w=120)
+    d.edge("u", "t", "create stack"); d.edge("t", "cf"); d.edge("cf", "r", "pass role", dashed=True); d.edge("cf", "b", "creates with the role's permissions")
+    d.box("tip", 20, 390, 1060, 64, "• Without a service role, CloudFormation uses a temporary session from YOUR credentials (you need every permission).  With one, it always uses the role.\n"
+          "• Once set, the role stays with the stack for every later operation and can't be removed; other users who may act on the stack can use it too (docs).\n"
+          "• Exam: \"let developers deploy stacks without giving them S3 / EC2 permissions\" → service role + iam:PassRole.", "exam", size=9, align="left")
+    return d
+
+
+def oth_ses_pinpoint():
+    d = Diagram("oth-04-ses-pinpoint", 1100, 700, "Amazon SES (email) vs Amazon Pinpoint (campaigns), and Pinpoint's end of support")
+    d.group("ses", 20, 46, 520, 330, "Amazon SES: email at scale", "aws-engage", size=12)
+    node(d, "app", 50, 120, "generic-app", "Application", size=40, w=100)
+    node(d, "s", 230, 120, "ses", "Amazon SES", size=48, w=110)
+    node(d, "us", 420, 120, "users", "Users\n(bulk emails)", size=40, w=100)
+    d.edge("app", "s", "APIs or SMTP"); d.edge("s", "us")
+    d.text("st", 32, 210, 500, 160, "• Fully managed: send email securely, globally, at scale; inbound + outbound.\n• Reputation dashboard, performance insights, anti-spam feedback.\n"
+           "• Statistics: deliveries, bounces, feedback loop results, opens.\n• DKIM (DomainKeys Identified Mail) and SPF (Sender Policy Framework).\n"
+           "• Flexible IP deployment: shared, dedicated, customer-owned IPs.\n• Send from the console, APIs or SMTP.\n• Use cases: transactional, marketing and bulk email.", size=9, align="left", valign="top")
+    d.group("pp", 560, 46, 520, 330, "Amazon Pinpoint: 2-way marketing campaigns", "aws-engage", size=12)
+    node(d, "p", 600, 110, "pinpoint", "Amazon Pinpoint", size=48, w=120)
+    node(d, "cu", 820, 110, "users", "Customers", size=40, w=100)
+    d.edge("p", "cu", "SMS / email / push", both=True)
+    node(d, "sns", 600, 230, "sns", "SNS", size=32, w=60, lsize=9)
+    node(d, "fh", 700, 230, "firehose", "Data Firehose", size=32, w=90, lsize=9)
+    node(d, "cwl", 820, 230, "cloudwatch-logs", "CloudWatch Logs", size=32, w=100, lsize=9)
+    d.text("pe", 900, 222, 170, 50, "stream events\n(TEXT_SUCCESS,\nTEXT_DELIVERED…)", size=9, align="left")
+    d.text("ptx", 576, 290, 500, 80, "• Email, SMS, push, voice, in-app; segments + personalised content; replies.\n• Billions of messages / day.  Use: marketing, bulk, transactional SMS campaigns.\n"
+           "• SNS / SES: YOU manage each message's audience, content, schedule.\n  Pinpoint: templates, delivery schedules, targeted segments, full campaigns.", size=9, align="left", valign="top")
+    d.group("eos", 20, 390, 1060, 210, "Newer than the course: Amazon Pinpoint end of support (AWS docs)", "aws-security", size=12)
+    hdr = ["Date", "What happened", "Where it went"]
+    rows = [("Q3 2024", "SMS, voice, push, OTP, phone-number-validate APIs renamed", "AWS End User Messaging (same APIs)"),
+            ("20 May 2025", "Pinpoint stopped accepting new customers", "-"),
+            ("30 Oct 2026", "support ENDED: segments, campaigns, journeys, endpoints, analytics, console gone",
+             "Amazon Connect outbound campaigns + Customer Profiles"),
+            ("still works", "push, OTP, phone validation (all); SMS / voice / email sending (existing customers)", "email → SES; events → Kinesis")]
+    _table(d, "e", 36, 424, hdr, rows, [110, 520, 398], rh=34, hcolor="aws-security")
+    d.box("tip", 20, 612, 1060, 72, "Exam (the question bank still uses the course wording)\n"
+          "• \"Send transactional / marketing / bulk email, need DKIM, bounce stats\" → SES.\n"
+          "• \"Marketing campaigns to segments over SMS + email + push, with templates and schedules, receive replies\" → Pinpoint.\n"
+          "• \"Just fan-out notifications to subscribers\" → SNS.   In real life (Dec 2026): campaigns → Amazon Connect; SMS / push → End User Messaging; email → SES.", "exam", size=9, align="left")
+    return d
+
+
+def oth_session_run():
+    d = Diagram("oth-05-ssm-session-run-command", 1100, 520, "Systems Manager: Session Manager and Run Command (no SSH, no port 22)")
+    d.group("sm", 20, 46, 520, 346, "Session Manager", "aws-mgmt", size=12)
+    node(d, "u", 50, 110, "user", "User", size=40, w=80)
+    node(d, "iam", 50, 220, "iam-permissions", "IAM permissions", size=36, w=110, lsize=9)
+    node(d, "sess", 220, 110, "session-manager", "Session Manager", size=48, w=120)
+    node(d, "ec2", 420, 110, "ec2-instance", "EC2 / on-prem server\n(SSM Agent)", size=44, w=130)
+    d.edge("u", "sess"); d.edge("sess", "ec2", "execute commands"); d.edge("iam", "sess", dashed=True)
+    node(d, "s3", 260, 220, "s3-bucket", "S3", size=32, w=60, lsize=9)
+    node(d, "cw", 360, 220, "cloudwatch-logs", "CloudWatch Logs", size=32, w=100, lsize=9)
+    d.edge("sess", "s3", "session logs", dashed=True); d.edge("sess", "cw", dashed=True)
+    d.text("smt", 32, 300, 500, 160, "• Secure shell on EC2 and on-premises servers (browser or AWS CLI).\n• No SSH access, no bastion hosts, no SSH keys; no inbound port 22.\n"
+           "• Linux, macOS, Windows.  Session logs → S3 or CloudWatch Logs (KMS optional).\n• API calls in CloudTrail; IAM decides who may open a session.\n"
+           "• Docs: port forwarding too.  NOT logged: sessions over port forwarding or SSH.\n• Course: \"better security\" than opening port 22.", size=9, align="left", valign="top")
+    d.group("rc", 560, 46, 520, 346, "Run Command", "aws-mgmt", size=12)
+    node(d, "eb", 590, 100, "eventbridge", "EventBridge", size=36, w=90, lsize=9)
+    node(d, "run", 740, 100, "run-command", "Run Command", size=48, w=110)
+    node(d, "sns2", 900, 100, "sns", "SNS (status:\nIn progress, Success,\nFailed…)", size=36, w=130, lsize=9)
+    d.edge("eb", "run", "trigger"); d.edge("run", "sns2", "notify", dashed=True)
+    node(d, "doc", 600, 210, "ssm-documents", "document\n(= script)", size=36, w=90, lsize=9)
+    node(d, "fl1", 730, 220, "ec2-instances", "EC2 instances\n(SSM Agent)", size=36, w=100, lsize=9)
+    node(d, "fl2", 850, 220, "ec2-instances", "EC2 instances\n(SSM Agent)", size=36, w=100, lsize=9)
+    node(d, "s3b", 980, 210, "s3-bucket", "S3 / CW Logs\n(output)", size=32, w=90, lsize=9)
+    d.edge("doc", "run", dashed=True); d.edge("run", "fl1"); d.edge("run", "fl2"); d.edge("run", "s3b", dashed=True)
+    d.text("rct", 572, 300, 500, 160, "• Execute a document (= script) or just run a command.\n• Across many instances: targets by tags, resource groups or IDs.\n"
+           "• Rate control (docs): max concurrency (default 50), max errors (default 0).\n• No SSH.  Output: console, S3 bucket or CloudWatch Logs.\n"
+           "• SNS notifications about command status.  Integrated with IAM + CloudTrail.\n• Invoked by EventBridge (also an event source).  No extra cost on EC2.", size=9, align="left", valign="top")
+    d.box("tip", 20, 406, 1060, 98, "Exam\n"
+          "• \"Remove the bastion host / close port 22 / audit every command typed\" → Session Manager (logs to S3 / CloudWatch Logs, calls in CloudTrail).\n"
+          "• \"Run the same script on hundreds of instances without SSH, see output in S3\" → Run Command.\n"
+          "• Both need: SSM Agent on the node + an instance profile (IAM role, e.g. AmazonSSMManagedInstanceCore) + a path to the SSM endpoints\n"
+          "  (internet / NAT, or VPC interface endpoints ssm, ssmmessages, ec2messages for private subnets).\n"
+          "• Session Manager's legacy console page is deprecated 31 Dec 2026 (moved into the unified Systems Manager console): the service itself continues.", "exam", size=9, align="left")
+    return d
+
+
+def oth_patch_auto():
+    d = Diagram("oth-06-ssm-patch-maintenance-automation", 1100, 590, "Systems Manager: Patch Manager, Maintenance Windows, Automation")
+    d.group("gpm", 20, 46, 350, 350, "Patch Manager", "aws-mgmt", size=12)
+    node(d, "con", 40, 86, "client", "Console / SDK", size=32, w=80, lsize=9)
+    node(d, "mw0", 150, 86, "maintenance-windows", "Maintenance\nWindows", size=32, w=90, lsize=9)
+    node(d, "rc", 260, 86, "run-command", "Run Command", size=32, w=90, lsize=9)
+    d.edge("con", "mw0", dashed=True); d.edge("mw0", "rc", "run")
+    d.text("pmd", 36, 232, 320, 24, "document AWS-RunPatchBaseline (Scan | Install)", size=9, bold=True)
+    node(d, "pf", 260, 166, "ec2-instances", "EC2 / on-prem (SSM Agent)", size=36, w=160, lsize=9)
+    d.edge("rc", "pf")
+    d.text("pmt", 32, 258, 330, 136, "• Automates patching of managed instances.\n• OS, application and security updates.\n• EC2 + on-premises; Linux, macOS, Windows.\n"
+           "• On demand or on a schedule (Maintenance Windows).\n• Scan → patch compliance report (missing patches).\n• Patch baselines = which patches are approved.\n"
+           "• Docs (recommended): a patch policy in Quick Setup\n  covers every account and Region of an organization.", size=9, align="left", valign="top")
+    d.group("gmw", 385, 46, 330, 350, "Maintenance Windows", "aws-mgmt", size=12)
+    node(d, "mw", 420, 100, "maintenance-windows", "Maintenance Window\n(trigger every 24 h)", size=40, w=140, lsize=9)
+    node(d, "rc2", 600, 100, "run-command", "Run Command\n(update)", size=40, w=100, lsize=9)
+    node(d, "i2", 520, 220, "ec2-instances", "EC2 instances (SSM Agent)", size=36, w=160, lsize=9)
+    d.edge("mw", "rc2"); d.edge("rc2", "i2")
+    d.text("mwt", 397, 280, 310, 112, "• A schedule for when to act on your instances:\n  OS patching, updating drivers, installing software…\n• Contains: schedule, duration,\n"
+           "  set of registered instances (targets),\n  set of registered tasks.\n• Docs: also a cutoff; 4 task types: Run Command,\n  Automation, Lambda, Step Functions.", size=9, align="left", valign="top")
+    d.group("gau", 730, 46, 350, 350, "Automation", "aws-mgmt", size=12)
+    d.text("trg", 746, 78, 320, 20, "triggers", size=9, bold=True)
+    row(d, "t1", 746, 98, 160, "client", "Console / CLI / SDK", h=30, isize=22, size=9)
+    row(d, "t2", 910, 98, 160, "maintenance-windows", "Maintenance Windows", h=30, isize=22, size=9)
+    row(d, "t3", 746, 132, 160, "eventbridge", "EventBridge", h=30, isize=22, size=9)
+    row(d, "t4", 910, 132, 160, "config", "AWS Config remediation", h=30, isize=22, size=9)
+    node(d, "rb", 760, 190, "ssm-documents", "Runbooks\n(automation documents)", size=36, w=130, lsize=9)
+    node(d, "au", 950, 190, "ssm-automation", "SSM Automation\n(AWS-RestartEC2Instance)", size=36, w=150, lsize=9)
+    d.edge("rb", "au", dashed=True)
+    row(d, "x1", 746, 268, 80, "ec2-instance", "EC2", h=30, isize=22, size=9)
+    row(d, "x2", 830, 268, 80, "ebs-volume", "EBS", h=30, isize=22, size=9)
+    row(d, "x3", 914, 268, 80, "ec2-ami", "AMI", h=30, isize=22, size=9)
+    row(d, "x4", 998, 268, 80, "rds", "RDS", h=30, isize=22, size=9)
+    d.text("aut", 742, 308, 330, 86, "• Common maintenance + deployment tasks for EC2\n  and other AWS resources: restart instances,\n  create an AMI, EBS snapshot.\n"
+           "• Runbook = SSM document (YAML / JSON) of actions,\n  pre-defined (AWS-…) or custom.\n• Docs: 100 automations at once per account.", size=9, align="left", valign="top")
+    d.box("tip", 20, 408, 1060, 86, "Exam\n"
+          "• \"Patch 500 servers every Sunday 2-4 AM and prove compliance\" → Patch Manager + Maintenance Window (+ patch baseline).\n"
+          "• \"A Config rule finds non-compliant resources; fix them automatically\" → Config remediation with an SSM Automation runbook.\n"
+          "• \"Restart / snapshot / create an AMI on an event\" → EventBridge rule → SSM Automation.\n"
+          "• State Manager (docs) = keep nodes in a desired state continuously; Maintenance Windows = time-boxed, high-priority work (patching).\n"
+          "• A maintenance window patches one Region in one account; Quick Setup patch policies cover an organization.", "exam", size=9, align="left")
+    d.box("sum", 20, 506, 1060, 66, "How the four pieces fit\n"
+          "Session Manager = a person gets a shell.   Run Command = a script runs on many nodes now.   Patch Manager = Run Command with AWS-RunPatchBaseline + baselines + compliance.\n"
+          "Maintenance Window = WHEN (schedule, duration, cutoff, targets, tasks).   Automation = multi-step runbooks on EC2 and other AWS resources (not only inside the OS).\n"
+          "All of them: SSM Agent + instance profile + IAM + CloudTrail.", "card", size=9, align="left", auto_icon=False)
+    return d
+
+
+def oth_cost():
+    d = Diagram("oth-07-cost-explorer-anomaly-detection", 1100, 610, "Cost Explorer and Cost Anomaly Detection (+ Instance Scheduler)")
+    d.group("ce", 20, 46, 520, 350, "Cost Explorer", "aws-storage", size=12)
+    node(d, "cex", 60, 90, "cost-explorer", "Cost Explorer", size=48, w=110)
+    d.text("cet", 180, 84, 350, 130, "• Visualise, understand, manage cost + usage over time.\n• Custom reports that analyse cost and usage data.\n"
+           "• High level: total cost / usage across all accounts,\n  or monthly, hourly, resource-level granularity.\n• Choose an optimal Savings Plan (lower your bill).\n• Forecast usage up to 18 months from past usage.", size=9, align="left", valign="top")
+    hdr = ["Docs detail", "Value"]
+    rows = [("History", "up to 38 months with multi-year data (opt in, monthly)"),
+            ("Hourly / daily resource-level", "past 14 days only, opt in (management account)"),
+            ("Forecast", "+1M, +3M, +18M (18M: monthly granularity,\nsince 19 Nov 2025)"),
+            ("Price", "console free; API $0.01 per request;\nhourly data $0.01 per 1,000 usage records")]
+    _table(d, "ct", 36, 220, hdr, rows, [180, 308], rh=34, hcolor="aws-storage")
+    d.group("ad", 560, 46, 520, 350, "AWS Cost Anomaly Detection", "aws-storage", size=12)
+    node(d, "a1", 590, 100, "cost-management", "Create cost\nmonitor", size=40, w=100, lsize=9)
+    node(d, "a2", 740, 100, "cw-metrics", "ML learns your\nspend pattern", size=40, w=110, lsize=9)
+    node(d, "a3", 890, 100, "sns", "Get alerted\n(SNS / email)", size=40, w=100, lsize=9)
+    node(d, "a4", 1010, 100, "finding", "Root cause", size=40, w=80, lsize=9)
+    d.edge("a1", "a2"); d.edge("a2", "a3"); d.edge("a3", "a4")
+    d.text("adt", 576, 190, 500, 190, "• Continuously monitors cost + usage with ML to detect unusual spend.\n• Learns your historic pattern: one-time spikes and/or continuous increases;\n"
+           "  you don't need to define thresholds.\n• Monitor: AWS services, member (linked) accounts, cost allocation tags,\n  cost categories (all but services: management account only).\n"
+           "• Anomaly report with root-cause analysis (service, account, Region,\n  usage type, ranked by $ impact).\n• Individual alerts (SNS → Slack / Chime too) or daily / weekly email summary.\n"
+           "• Docs: runs ~3 times a day; new monitor needs ~24 h; new service 10 days.", size=9, align="left", valign="top")
+    d.group("is", 20, 410, 1060, 96, "Instance Scheduler on AWS (course slide, not in your notes): an AWS Solution deployed with CloudFormation, NOT a service", "aws-gen", size=11)
+    row(d, "is1", 36, 446, 330, "eventbridge", "EventBridge schedule → Lambda reads tags\nand stops / starts resources")
+    row(d, "is2", 376, 446, 330, "dynamodb", "Schedules + periods kept in a DynamoDB\ntable; cross-account, cross-Region")
+    row(d, "is3", 716, 446, 350, "ec2-instance", "EC2, EC2 Auto Scaling groups, RDS. Example:\nstop company EC2 outside business hours (up to 70%)")
+    d.box("tip", 20, 518, 1060, 76, "Exam\n"
+          "• \"Which service / account / tag drove last month's bill? forecast next quarter? which Savings Plan?\" → Cost Explorer.\n"
+          "• \"Get alerted on unusual spend without setting thresholds\" → Cost Anomaly Detection.   \"Alert when spend passes $X\" (a fixed threshold) → AWS Budgets.\n"
+          "• \"Stop dev EC2 / RDS at night automatically\" → Instance Scheduler on AWS (or the course's CloudFormation 5 PM delete / 8 AM re-create idea).\n"
+          "• Up to 70% is the course's Instance Scheduler number; the AWS page only says \"significant cost savings\".", "exam", size=9, align="left")
+    return d
+
+
+def oth_outposts():
+    d = Diagram("oth-08-outposts", 1100, 530, "AWS Outposts: AWS infrastructure in your own data center (hybrid cloud)")
+    d.group("aws", 20, 46, 330, 250, "AWS Cloud (parent Region)", "white", icon="aws-cloud", size=12)
+    node(d, "con", 60, 100, "cli", "AWS console, CLI, APIs", size=40, w=150)
+    node(d, "reg", 220, 100, "ec2", "AWS services", size=40, w=100)
+    d.text("awt", 36, 180, 300, 110, "One way of working for both places:\nsame console, CLI, APIs and tools.\n\nWithout Outposts a hybrid company\nhas two ways of dealing with IT:\none for AWS, one for on-premises.", size=9, align="left", valign="top")
+    d.group("dc", 520, 46, 560, 250, "Corporate data center (your site: power, network, physical security)", "gray", icon="corp-dc", size=12)
+    node(d, "srv", 560, 110, "server", "On-prem servers", size=40, w=110)
+    node(d, "rk", 760, 100, "outposts-rack", "Outposts rack (42U)\ninstalled + managed by AWS", size=48, w=170)
+    node(d, "sv", 960, 100, "outposts-server", "Outposts server (1U / 2U):\nsales DISCONTINUED", size=48, w=160)
+    d.edge("srv", "rk", "low latency")
+    d.text("dct", 536, 200, 540, 90, "• \"Server racks\" offering the same AWS infrastructure, services, APIs and tools\n  to build your own applications on-premises just as in the cloud.\n"
+           "• AWS sets up and manages the Outposts racks; you can use AWS services on-premises.\n• YOU are responsible for the Outposts rack's physical security (and the site's power\n"
+           "  and network: docs).  Docs: 1U / 2U Outposts servers no longer sold; 2nd-gen racks.", size=9, align="left", valign="top")
+    d.edge("reg", "rk", "service link", both=True)
+    hdr = ["Benefits (course)", "Services that work on Outposts (docs)"]
+    rows = [("Low-latency access to on-premises systems", "Compute: EC2, ECS (racks + servers), EKS nodes (racks)"),
+            ("Local data processing", "Storage: EBS volumes, S3 on Outposts (racks)"),
+            ("Data residency", "Database / analytics: RDS, ElastiCache, EMR (racks)"),
+            ("Easier migration from on-premises to the cloud", "Networking: ALB, Route 53 (racks), VPC subnets (both)"),
+            ("Fully managed service", "Other: IoT Greengrass (both)")]
+    y = _table(d, "ot", 20, 310, hdr, rows, [420, 640], rh=26, hcolor="aws-compute")
+    d.box("tip", 20, y + 10, 1060, 50, "Exam\n• \"Run AWS services on-premises with the same APIs: low latency to factory systems / data must stay in the country\" → Outposts.\n"
+          "• Not Outposts: Local Zones (AWS-run edge in a metro), Wavelength (inside 5G networks), EKS Anywhere / ECS Anywhere (YOUR hardware, no AWS rack).", "exam", size=9, align="left")
+    return d
+
+
+def oth_batch():
+    d = Diagram("oth-09-batch-vs-lambda", 1100, 590, "AWS Batch: batch jobs at any scale, and Batch vs Lambda")
+    d.group("ex", 20, 46, 1060, 220, "Simplified example (course): process images dropped in S3", "aws-compute", size=12)
+    node(d, "s3a", 60, 110, "s3-bucket", "Amazon S3\n(new object)", size=44, w=110)
+    node(d, "ev", 230, 110, "eventbridge", "Trigger\n(EventBridge / Lambda)", size=44, w=140)
+    node(d, "b", 430, 100, "batch", "AWS Batch\n(job queue → compute env.)", size=56, w=180)
+    d.group("ecs", 620, 80, 260, 170, "ECS (Docker image)", "white", size=10)
+    node(d, "e1", 650, 120, "ec2-instance", "EC2 instance", size=36, w=90, lsize=9)
+    node(d, "e2", 770, 120, "ec2-spot", "Spot instance", size=36, w=90, lsize=9)
+    node(d, "s3b", 960, 110, "s3-bucket", "Amazon S3\n(processed object)", size=44, w=120)
+    d.edge("s3a", "ev"); d.edge("ev", "b", "submit job"); d.edge("b", "e1"); d.edge("b", "e2"); d.edge("e2", "s3b", "insert")
+    d.text("bt", 36, 276, 1040, 56, "• Fully managed batch processing at any scale: efficiently run 100,000s of computing batch jobs.   • A \"batch\" job has a start and an end (opposed to continuous).\n"
+           "• Batch dynamically launches EC2 instances or Spot Instances and provisions the right amount of compute / memory.   • You submit or schedule jobs; Batch does the rest.\n"
+           "• Jobs are Docker images running on ECS, EKS or Fargate.   • Helps cost optimisation; focus less on infrastructure.   • No extra charge: you pay for the EC2 / Fargate used.\n"
+           "• Course (HPC section): multi-node parallel jobs = one job spanning several EC2 instances.", size=9, align="left", valign="top")
+    hdr = ["", "Lambda", "Batch"]
+    rows = [("Time limit", "yes: 15 min in the course; docs today 30 min (1,800 s)", "no time limit (optional job timeout you set)"),
+            ("Runtime", "limited runtimes (+ custom / container image ≤ 10 GB)", "any runtime packaged as a Docker image"),
+            ("Disk", "limited temporary disk: /tmp 512 MB-10 GB", "EBS / instance store for disk space"),
+            ("Infrastructure", "serverless", "relies on EC2 (can be managed by AWS) or Fargate"),
+            ("Pick it when", "short, event-driven functions", "long, heavy, containerised jobs, queued at scale")]
+    y = _table(d, "bl", 20, 340, hdr, rows, [160, 450, 450], rh=30, hcolor="aws-compute")
+    d.box("tip", 20, y + 10, 1060, 50, "Exam\n• \"Nightly job runs 2 hours / needs 100 GB scratch disk / custom binary\" → Batch (Lambda's time and disk limits rule it out).\n"
+          "• \"Cheapest for fault-tolerant batch\" → Batch on Spot.   \"Tightly coupled HPC across instances\" → Batch multi-node parallel jobs (or ParallelCluster).", "exam", size=9, align="left")
+    return d
+
+
+def oth_appflow_amplify():
+    d = Diagram("oth-10-appflow-amplify", 1100, 700, "Amazon AppFlow (SaaS ⇄ AWS data) and AWS Amplify (web and mobile apps)")
+    d.group("gaf", 20, 46, 1060, 250, "Amazon AppFlow: no-code SaaS integration", "aws-appint", size=12)
+    d.group("src", 36, 80, 260, 200, "Sources (SaaS)", "white", size=10)
+    d.text("srct", 52, 110, 230, 160, "Salesforce\nSAP\nZendesk\nSlack\nServiceNow\n(+ Marketo, custom connectors)", size=10, align="left", valign="top")
+    node(d, "afl", 470, 120, "appflow", "Amazon AppFlow", size=56, w=140)
+    d.group("dst", 800, 80, 264, 200, "Destinations", "white", size=10)
+    row(d, "d1", 816, 110, 230, "s3", "Amazon S3", h=34, isize=26)
+    row(d, "d2", 816, 148, 230, "redshift", "Amazon Redshift", h=34, isize=26)
+    row(d, "d3", 816, 186, 230, "eventbridge", "EventBridge (Salesforce events)", h=34, isize=26)
+    d.text("d4", 816, 226, 240, 40, "non-AWS: Snowflake, Salesforce", size=10, align="left")
+    d.edge("srct", "afl", "public internet (encrypted)\nor AWS PrivateLink"); d.edge("afl", "dst")
+    d.text("aft", 316, 200, 470, 90, "• Frequency: on a schedule, in response to events, or on demand.\n• Transformations: filtering and validation (and field mapping).\n"
+           "• Don't write the integration yourself: use the APIs immediately.", size=9, align="left", valign="top")
+    d.group("am", 20, 310, 1060, 300, "AWS Amplify: build + deploy full-stack web and mobile apps", "aws-engage", size=12)
+    node(d, "git", 60, 356, "git-repo", "GitHub / GitLab /\nBitbucket / CodeCommit\nor upload", size=40, w=150, lsize=9)
+    node(d, "fe", 300, 356, "client", "Frontend", size=40, w=120, lsize=9)
+    node(d, "con", 300, 460, "amplify", "Amplify Console", size=44, w=140, lsize=9)
+    node(d, "cf", 520, 462, "cloudfront", "Amazon CloudFront", size=40, w=120, lsize=9)
+    d.group("be", 730, 344, 334, 210, "Amplify backend (configured with the Amplify CLI)", "white", size=10)
+    row(d, "b1", 746, 376, 150, "s3", "S3 (storage)", h=32, isize=24, size=9)
+    row(d, "b2", 900, 376, 160, "cognito", "Cognito (auth)", h=32, isize=24, size=9)
+    row(d, "b3", 746, 412, 150, "appsync", "AppSync (GraphQL)", h=32, isize=24, size=9)
+    row(d, "b4", 900, 412, 160, "api-gateway", "API Gateway (REST)", h=32, isize=24, size=9)
+    row(d, "b5", 746, 448, 150, "lambda", "Lambda", h=32, isize=24, size=9)
+    row(d, "b6", 900, 448, 160, "dynamodb", "DynamoDB", h=32, isize=24, size=9)
+    row(d, "b7", 746, 484, 150, "lex", "Lex (AI/ML)", h=32, isize=24, size=9)
+    row(d, "b8", 900, 484, 160, "sagemaker", "SageMaker", h=32, isize=24, size=9)
+    d.edge("git", "fe", "source code", dashed=True)
+    d.edge("fe", "be", "connect frontend to backend\n(Amplify frontend libraries)")
+    d.edge("fe", "con", "build & deploy"); d.edge("con", "cf")
+    d.text("amt", 36, 530, 690, 76, "• Set of tools + services: authentication, storage, API (REST, GraphQL), CI/CD, PubSub, analytics, AI/ML predictions, monitoring…\n"
+           "• Connect code from GitHub, CodeCommit, Bitbucket, GitLab, or upload directly.\n• Docs today: Amplify Gen 2 = TypeScript code-first; newest Amplify (\"Gen 3\") deploys from\n"
+           "  GitHub or GitLab only (not Bitbucket) or from your machine with the CLI.", size=9, align="left", valign="top")
+    d.box("tip", 20, 622, 1060, 64, "Exam\n• \"Move Salesforce / ServiceNow data into S3 or Redshift on a schedule, no custom code, optionally over PrivateLink\" → AppFlow.\n"
+          "• \"Mobile / web developers need auth, storage, API and hosting with Git-based CI/CD quickly\" → Amplify (it wires Cognito, AppSync, S3… for you).\n"
+          "• Amplify = \"Elastic Beanstalk for web and mobile apps\" (course comparison in the Developer section).  AppFlow ≠ DataSync (files) ≠ DMS (databases).", "exam", size=9, align="left")
+    return d
+
+
+OTHER = [oth_landscape, oth_cloudformation, oth_service_role, oth_ses_pinpoint, oth_session_run, oth_patch_auto, oth_cost,
+         oth_outposts, oth_batch, oth_appflow_amplify]
 def _fit_bottom(d, bid, gap=14):
     """Shrink a bottom text box to its lines and end the diagram just below it."""
     v = d._by_id[bid]
@@ -6066,7 +6398,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        ec2_ips, placement_groups, eni_hibernate,
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
-       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY + SECURITY + VPC + DR + SOLUTIONS
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY + SECURITY + VPC + DR + SOLUTIONS + OTHER
 
 if __name__ == "__main__":
     force = "--force" in sys.argv
