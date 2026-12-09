@@ -292,6 +292,14 @@ DRAWIO_AWS.update({
 })
 
 
+DRAWIO_AWS.update({  # sheet 23 Solution Architectures (stencil names checked against the aws4 set 9 Dec 2026)
+    "batch": ("service", "batch", COMPUTE), "parallel-cluster": ("service", "parallel_cluster", COMPUTE),
+    "pcs": ("service", "parallel_computing_service", COMPUTE), "efa": ("resource", "elastic_fabric_adapter", COMPUTE),
+    "ena": ("resource", "elastic_network_adapter", COMPUTE), "hpc-instance": ("resource", "ec2_hpc6a_instance", COMPUTE),
+    "security-group": ("resource", "security_group", SECURITY),
+})
+
+
 # draw.io's Kubernetes icons (shape=mxgraph.kubernetes.icon;prIcon=<name>): blue heptagon, white glyph.
 K8S_BLUE = "#326CE5"
 DRAWIO_K8S = {f"k8s-{n}": n for n in (
