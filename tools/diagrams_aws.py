@@ -5864,6 +5864,531 @@ def oth_appflow_amplify():
 
 OTHER = [oth_landscape, oth_cloudformation, oth_service_role, oth_ses_pinpoint, oth_session_run, oth_patch_auto, oth_cost,
          oth_outposts, oth_batch, oth_appflow_amplify]
+def _fit_bottom(d, bid, gap=14):
+    """Shrink a bottom text box to its lines and end the diagram just below it."""
+    v = d._by_id[bid]
+    v["h"] = round(len(v["lines"]) * v["size"] * 1.4 + 14)
+    d.height = int(v["y"] + v["h"] + gap)
+
+
+def sa_landscape():
+    d = Diagram("sa-01-solution-architectures-landscape", 1100, 760, "More Solution Architectures: the whole section on one page")
+    d.group("ev", 20, 46, 350, 300, "1) Event processing", "aws-appint", size=12)
+    row(d, "ev1", 36, 80, 320, "sqs", "SQS + Lambda: poll, retry, DLQ on the queue")
+    row(d, "ev2", 36, 122, 320, "sqs-queue", "SQS FIFO + Lambda: in order, a bad\nmessage blocks its group → DLQ")
+    row(d, "ev3", 36, 172, 320, "sns", "SNS + Lambda: async, Lambda retries,\nDLQ / destination on the function")
+    row(d, "ev4", 36, 222, 320, "sns-topic", "Fan-out: SNS → many SQS queues")
+    row(d, "ev5", 36, 262, 320, "eventbridge", "S3 events → SNS / SQS / Lambda / EventBridge;\nCloudTrail API calls → EventBridge → SNS")
+    row(d, "ev6", 36, 306, 320, "kinesis-data-streams", "API Gateway → Kinesis → Firehose → S3")
+    d.group("ca", 380, 46, 340, 300, "2) Caching strategies", "aws-gen", size=12)
+    row(d, "ca1", 396, 80, 310, "cloudfront", "CloudFront at the edge (TTL)")
+    row(d, "ca2", 396, 122, 310, "api-gateway", "API Gateway cache (Regional)")
+    row(d, "ca3", 396, 164, 310, "elasticache", "ElastiCache (Redis / Memcached) or\nDAX in front of the database")
+    row(d, "ca4", 396, 214, 310, "s3", "Static content: S3 behind CloudFront")
+    d.text("ca5", 392, 262, 320, 76, "Trade-offs at each layer: caching, TTL, network,\ncomputation, cost, latency. The closer to the user,\nthe faster and cheaper, but the staler the data.", size=9, align="left", valign="top")
+    d.group("ip", 730, 46, 350, 300, "3) Blocking an IP address", "aws-security", size=12)
+    row(d, "ip1", 746, 80, 320, "nacl", "NACL: deny rules (subnet, stateless)")
+    row(d, "ip2", 746, 122, 320, "security-group", "Security group: allow rules only")
+    row(d, "ip3", 746, 164, 320, "alb", "ALB: terminates the connection;\nEC2 sees the ALB's private IP")
+    row(d, "ip4", 746, 214, 320, "nlb", "NLB: client IP kept → filter at the target")
+    row(d, "ip5", 746, 256, 320, "waf", "WAF IP set on ALB or CloudFront;\nCloudFront geo restriction")
+    d.text("ip6", 742, 306, 330, 32, "With CloudFront in front, the NACL only sees\nCloudFront IPs: block in WAF instead.", size=9, align="left", valign="top")
+    d.group("hp", 20, 360, 700, 230, "4) High Performance Computing (HPC)", "aws-compute", size=12)
+    row(d, "hp1", 36, 394, 330, "direct-connect", "Data in: Direct Connect, Snowball /\nSnowmobile (course), DataSync")
+    row(d, "hp2", 376, 394, 330, "ec2-spot", "Compute: CPU / GPU optimised EC2,\nSpot / Spot Fleet + Auto Scaling")
+    row(d, "hp3", 36, 444, 330, "ec2-instances", "Cluster placement group:\nsame AZ, low latency")
+    row(d, "hp4", 376, 444, 330, "efa", "Network: ENA (enhanced networking),\nEFA (MPI, OS-bypass, Linux)")
+    row(d, "hp5", 36, 494, 330, "fsx-lustre", "Storage: FSx for Lustre (S3-linked),\nEBS io2 Block Express, instance store")
+    row(d, "hp6", 376, 494, 330, "parallel-cluster", "Orchestration: AWS Batch (multi-node\nparallel), ParallelCluster, PCS (newer)")
+    d.text("hp7", 32, 546, 680, 36, "Use: genomics, computational chemistry, financial risk modelling, weather prediction, ML / deep learning,\nautonomous driving. Many resources in no time, more resources = faster results, pay only for what you use.", size=9, align="left", valign="top")
+    d.group("ha", 730, 360, 350, 230, "5) Highly available EC2 instance", "aws-compute", size=12)
+    row(d, "ha1", 746, 394, 320, "ec2-eip", "Standby EC2 + Elastic IP moved by a\nCloudWatch alarm / EventBridge + Lambda")
+    row(d, "ha2", 746, 444, 320, "ec2-autoscaling", "ASG min 1 / max 1 / desired 1 in ≥ 2 AZs;\nuser data attaches the EIP (by tag)")
+    row(d, "ha3", 746, 494, 320, "ebs-snapshot", "ASG + EBS: lifecycle hooks snapshot on\nterminate, restore + attach on launch")
+    d.text("ha4", 742, 546, 330, 36, "EBS volumes live in one AZ: a snapshot\nis how the data crosses to the other AZ.", size=9, align="left", valign="top")
+    d.box("ex", 20, 604, 1060, 140, "Extra worked examples in this sheet (beyond the course)\n"
+          "• A. Serverless web app: CloudFront + S3 (static) → API Gateway → Lambda → DynamoDB (+ DAX), Cognito sign-in.\n"
+          "• B. Event-driven image pipeline: S3 upload → EventBridge / SQS → Lambda → Rekognition → DynamoDB, SNS notify, DLQ for failures.\n"
+          "• C. HPC cluster: ParallelCluster / PCS head node + compute fleet with EFA in a cluster placement group, FSx for Lustre linked to S3.\n"
+          "• D. Global web app with caching + edge security: Route 53 → CloudFront + WAF + Shield → ALB → ASG → ElastiCache → Aurora.\n"
+          "• E. Classic three-tier web app, Multi-AZ: ALB in public subnets, ASG in private app subnets, RDS Multi-AZ in DB subnets, NAT gateway per AZ.",
+          "exam", size=9, align="left")
+    _fit_bottom(d, "ex")
+    return d
+
+
+def sa_lambda_sns_sqs():
+    d = Diagram("sa-02-lambda-sns-sqs-retries", 1100, 650, "Lambda, SNS & SQS: who retries, and where the failures go")
+    lanes = [("q", "SQS + Lambda (poll)", "aws-appint", "sqs", "SQS standard", "Lambda polls (event source\nmapping)",
+              "• Lambda polls the queue in batches. Failure → message becomes visible again after\n  the visibility timeout → retried (try, retry).\n"
+              "• After maxReceiveCount the queue's redrive policy moves it to the DLQ (set on the SQS queue).\n"
+              "• Partial batch response (ReportBatchItemFailures) retries only the failed messages."),
+             ("f", "SQS FIFO + Lambda (poll, in order)", "aws-appint", "sqs-queue", "SQS FIFO", "Lambda processes each\nmessage group in order",
+              "• Order is kept per message group ID. A failing message blocks its group (blocking):\n  later messages in that group wait until it succeeds or goes to the DLQ.\n"
+              "• Other message groups keep flowing. DLQ is the FIFO queue's redrive target (a FIFO DLQ)."),
+             ("s", "SNS + Lambda (push, asynchronous)", "aws-appint", "sns", "SNS topic", "Lambda invoked\nasynchronously",
+              "• SNS hands the event to Lambda's internal queue and is done. Lambda retries a failed\n  async invocation twice by default (0-2 configurable), max event age up to 6 h.\n"
+              "• Then the event goes to the function's DLQ (SQS / SNS) or an on-failure destination.")]
+    y = 46
+    for px, title, color, ic, src_lbl, fn_lbl, note in lanes:
+        d.group(f"{px}g", 20, y, 1060, 136, title, color, size=12)
+        node(d, f"{px}p", 50, y + 46, "users", "Producer", size=36, w=80, lsize=9)
+        node(d, f"{px}src", 180, y + 46, ic, src_lbl, size=40, w=110, lsize=9)
+        node(d, f"{px}fn", 340, y + 46, "lambda", fn_lbl, size=40, w=150, lsize=9)
+        node(d, f"{px}dlq", 500, y + 46, "sqs-queue", "DLQ", size=36, w=80, lsize=9)
+        d.edge(f"{px}p", f"{px}src", "send")
+        d.edge(f"{px}src", f"{px}fn", "poll" if px != "s" else "push")
+        d.edge(f"{px}fn", f"{px}dlq", "after N fails", dashed=True)
+        d.text(f"{px}t", 590, y + 34, 482, 96, note, size=9, align="left", valign="top")
+        y += 146
+    d.box("tip", 20, y, 1060, 50, "Exam: \"Lambda must process messages in order\" → SQS FIFO + Lambda (expect blocking).  \"Failed SQS messages must be kept\" → DLQ on the queue.\n"
+          "\"SNS-triggered Lambda failures must be kept\" → DLQ / on-failure destination on the FUNCTION (async invoke), not on SNS.", "exam", size=9, align="left")
+    _fit_bottom(d, "tip")
+    return d
+
+
+def sa_fanout():
+    d = Diagram("sa-03-fan-out-pattern", 1100, 560, "Fan-out pattern: deliver one message to many SQS queues")
+    d.group("o1", 20, 46, 500, 300, "Option 1: the app sends to each queue itself", "aws-security", size=12)
+    node(d, "app1", 50, 150, "generic-app", "App (SDK)", size=40, w=90, lsize=9)
+    for i, yy in enumerate((80, 170, 260)):
+        node(d, f"q1{i}", 340, yy, "sqs", f"SQS #{i + 1}", size=36, w=80, lsize=9)
+        d.edge("app1", f"q1{i}", f"PUT #{i + 1}")
+    d.text("o1t", 30, 312, 480, 30, "Problem: the app crashes after PUT #1 → queues 2, 3 never get it (not atomic).", size=9, align="left")
+    d.group("o2", 540, 46, 540, 300, "Option 2: Fan-out with SNS (recommended)", "aws-storage", size=12)
+    node(d, "app2", 570, 150, "generic-app", "App (SDK)", size=40, w=90, lsize=9)
+    node(d, "sns", 720, 150, "sns", "SNS topic", size=40, w=90, lsize=9)
+    d.edge("app2", "sns", "PUT once")
+    for i, yy in enumerate((80, 170, 260)):
+        node(d, f"q2{i}", 930, yy, "sqs", f"SQS #{i + 1}\n(subscriber)", size=36, w=100, lsize=9)
+        d.edge("sns", f"q2{i}", "subscribe")
+    d.text("o2t", 550, 312, 520, 30, "Push once to SNS, every subscribed SQS queue receives a copy.", size=9, align="left")
+    d.box("tip", 20, 360, 1060, 186, "Fan-out facts (SNS + SQS)\n"
+          "• Fully decoupled, no data loss: SQS adds persistence, delayed processing and retries of the work.  Add more SQS subscribers over time.\n"
+          "• The SQS queue access policy must allow the SNS topic to write (sqs:SendMessage).\n"
+          "• Cross-Region delivery works: SNS can send to SQS queues (and Lambda functions) in other Regions.\n"
+          "• S3 can have only one event rule per event type + prefix combination: to send the same S3 event to many queues, fan out via SNS.\n"
+          "• SNS FIFO topic → SQS FIFO queues (ordering + deduplication). SNS FIFO can also deliver to standard SQS queues.\n"
+          "• Message filtering: a JSON filter policy on each subscription, so a queue only gets the messages it cares about.\n"
+          "• SNS can also fan out to Kinesis Data Firehose (→ S3 or any Firehose destination).", "exam", size=9, align="left")
+    _fit_bottom(d, "tip")
+    return d
+
+
+def sa_s3_eventbridge():
+    d = Diagram("sa-04-s3-events-eventbridge-api", 1100, 760, "S3 event notifications, EventBridge (API calls) and API Gateway → Kinesis")
+    d.group("s3n", 20, 46, 530, 300, "S3 event notifications", "aws-storage", size=12)
+    node(d, "s3a", 60, 150, "s3-bucket", "Amazon S3 bucket", size=44, w=110, lsize=9)
+    node(d, "sns", 300, 80, "sns", "SNS", size=36, w=60, lsize=9)
+    node(d, "sqs", 300, 160, "sqs", "SQS", size=36, w=60, lsize=9)
+    node(d, "lam", 300, 240, "lambda", "Lambda", size=36, w=70, lsize=9)
+    for t in ("sns", "sqs", "lam"):
+        d.edge("s3a", t, "events")
+    d.text("s3t", 380, 80, 164, 260, "• S3:ObjectCreated,\n  ObjectRemoved,\n  ObjectRestore,\n  Replication…\n• Name filter (*.jpg)\n• Use: thumbnails of\n  uploaded images\n• As many S3 events\n  as you want\n• Delivered in seconds,\n  sometimes a minute\n  or longer", size=9, align="left", valign="top")
+    d.group("s3e", 570, 46, 510, 300, "S3 event notifications with Amazon EventBridge", "aws-appint", size=12)
+    node(d, "s3b", 600, 150, "s3-bucket", "S3 bucket", size=44, w=90, lsize=9)
+    node(d, "eb", 760, 150, "eventbridge", "EventBridge\n(rules)", size=44, w=100, lsize=9)
+    node(d, "tg", 960, 150, "step-functions", "Many AWS\nservices as targets", size=40, w=120, lsize=9)
+    d.edge("s3b", "eb", "all events")
+    d.edge("eb", "tg", "rules")
+    d.text("s3et", 584, 240, 490, 100, "• Advanced filtering with JSON rules (metadata, object size, name…)\n• Multiple destinations: Step Functions, Kinesis Data Streams / Firehose…\n"
+           "  (course: \"over 18 AWS services\"; EventBridge has 20+ target types today)\n• EventBridge capabilities: archive, replay events, reliable delivery", size=9, align="left", valign="top")
+    d.group("api", 20, 360, 530, 230, "EventBridge: intercept API calls", "aws-mgmt", size=12)
+    node(d, "usr", 40, 420, "user", "User", size=36, w=60, lsize=9)
+    node(d, "ddb", 130, 420, "dynamodb", "DynamoDB\nDeleteTable", size=36, w=90, lsize=9)
+    node(d, "ct", 240, 420, "cloudtrail", "CloudTrail\n(any API call)", size=36, w=90, lsize=9)
+    node(d, "eb2", 350, 420, "eventbridge", "EventBridge", size=36, w=90, lsize=9)
+    node(d, "sns2", 460, 420, "sns", "SNS alert", size=36, w=70, lsize=9)
+    d.edge("usr", "ddb", "API call"); d.edge("ddb", "ct", "log"); d.edge("ct", "eb2", "event"); d.edge("eb2", "sns2", "alert")
+    d.text("apit", 32, 500, 510, 84, "• Needs a CloudTrail trail with logging. API calls arrive in EventBridge as\n  detail-type \"AWS API Call via CloudTrail\": a rule matches and alerts.\n"
+           "• Write events match by default; read-only events (Get / List / Describe)\n  need rule state ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS.", size=9, align="left", valign="top")
+    d.group("kin", 570, 360, 510, 230, "API Gateway: AWS service integration (Kinesis example)", "aws-analytics", size=12)
+    node(d, "cl", 590, 420, "client", "Client", size=36, w=60, lsize=9)
+    node(d, "agw", 680, 420, "api-gateway", "API Gateway", size=36, w=90, lsize=9)
+    node(d, "kds", 790, 420, "kinesis-data-streams", "Kinesis Data\nStreams", size=36, w=90, lsize=9)
+    node(d, "fh", 900, 420, "firehose", "Firehose", size=36, w=80, lsize=9)
+    node(d, "s3c", 1010, 420, "s3", "S3 (.json)", size=36, w=70, lsize=9)
+    d.edge("cl", "agw", "requests"); d.edge("agw", "kds", "send"); d.edge("kds", "fh", "records"); d.edge("fh", "s3c", "store")
+    d.text("kint", 582, 500, 490, 84, "• API Gateway calls Kinesis PutRecord directly (AWS service integration):\n  no Lambda in between. Clients never get AWS credentials.\n"
+           "• Same idea works for SQS, SNS, Step Functions, DynamoDB…", size=9, align="left", valign="top")
+    d.box("tip", 20, 604, 1060, 140, "Exam\n"
+          "• \"Thumbnail every uploaded image\" → S3 event → Lambda (or S3 → SQS → Lambda to buffer).   \"Same S3 event to several consumers\" → S3 → SNS → SQS fan-out.\n"
+          "• \"Filter on object size / metadata, archive and replay, many targets\" → S3 → EventBridge.\n"
+          "• S3 notification destinations: SNS topic, SQS standard queue (FIFO queues are NOT supported as S3 notification targets), Lambda, EventBridge.\n"
+          "• \"Alert when someone deletes a table / terminates an instance / logs in as root\" → CloudTrail → EventBridge rule → SNS.\n"
+          "• \"Ingest JSON from clients into S3 without managing servers or credentials\" → API Gateway → Kinesis Data Streams → Firehose → S3.", "exam", size=9, align="left")
+    _fit_bottom(d, "tip")
+    return d
+
+
+def sa_caching():
+    d = Diagram("sa-05-caching-strategies", 1100, 640, "Caching strategies: where you can cache, and what each layer trades")
+    d.group("edge", 20, 46, 1060, 280, "Request path (each layer can cache)", "aws-gen", size=12)
+    node(d, "cl", 40, 120, "client", "Client", size=40, w=70, lsize=9)
+    node(d, "cf", 180, 120, "cloudfront", "CloudFront (edge)\ncache + TTL", size=44, w=130, lsize=9)
+    node(d, "agw", 360, 120, "api-gateway", "API Gateway\n(Regional cache)", size=44, w=120, lsize=9)
+    node(d, "app", 540, 120, "lambda", "App logic\nEC2 / Lambda", size=44, w=110, lsize=9)
+    node(d, "ec", 720, 60, "elasticache", "Redis / Memcached\n(ElastiCache)", size=40, w=140, lsize=9)
+    node(d, "dax", 720, 180, "dax", "DAX\n(DynamoDB only)", size=40, w=120, lsize=9)
+    node(d, "db", 920, 120, "database", "Database", size=44, w=90, lsize=9)
+    node(d, "s3", 360, 240, "s3", "S3 (static)", size=36, w=90, lsize=9)
+    d.edge("cl", "cf"); d.edge("cf", "agw", "dynamic"); d.edge("agw", "app"); d.edge("app", "ec", "cache"); d.edge("app", "dax")
+    d.edge("ec", "db"); d.edge("dax", "db"); d.edge("cf", "s3", "static")
+    d.text("lbl", 520, 240, 550, 76, "Closer to the client (left) = lower latency, lower cost, less load on the back end,\n"
+           "but the data can be staler and invalidation is harder.  Closer to the database (right)\n= fresher, but each request travels further and costs more computation.", size=9, align="left", valign="top")
+    hdr = ["Layer", "Caches what", "Control", "Watch out"]
+    rows = [("CloudFront", "static files + dynamic responses at edge locations", "TTL, cache key, invalidation", "stale content until TTL / invalidation"),
+            ("API Gateway", "REST API responses per stage (Regional)", "TTL (default 300 s, max 3600 s)", "per-stage cost; REST APIs only"),
+            ("ElastiCache", "query results, sessions, computed objects", "app code: lazy loading / write-through, TTL", "app must handle misses + invalidation"),
+            ("DAX", "DynamoDB item + query results (microseconds)", "transparent, item / query cache TTL", "DynamoDB only; not for strongly consistent reads"),
+            ("Database", "its own buffer cache; read replicas", "engine settings", "the slowest + priciest place to serve reads")]
+    y = _table(d, "t", 20, 340, hdr, rows, [140, 330, 290, 300], rh=30, hcolor="aws-gen")
+    d.box("tip", 20, y + 10, 1060, 100, "Caching patterns (ElastiCache)\n"
+          "• Lazy loading (cache-aside): read the cache; on a miss read the DB and write the result into the cache. Only requested data is cached; first read is slow; data can be stale.\n"
+          "• Write-through: write to the cache every time you write to the DB. Cache always fresh, but you cache data nobody reads (add a TTL) and every write is slower.\n"
+          "• TTL on every key: stale data expires by itself.  Exam: \"reduce DB read load, same queries again and again\" → ElastiCache; \"DynamoDB, microseconds\" → DAX.", "exam", size=9, align="left")
+    _fit_bottom(d, "tip")
+    return d
+
+
+def sa_block_ip():
+    d = Diagram("sa-06-blocking-ip-nacl-sg-alb-nlb", 1100, 820, "Blocking an IP address: EC2 alone, behind an ALB, behind an NLB")
+    # 1) EC2 alone
+    d.group("a", 20, 46, 1060, 200, "1) Public EC2 instance", "aws-security", size=12)
+    node(d, "acl", 50, 110, "client", "Client\n(bad IP)", size=40, w=80, lsize=9)
+    d.group("avpc", 170, 76, 600, 160, "VPC", "white", icon="vpc", size=10)
+    d.group("asub", 330, 100, 420, 126, "Public subnet", "aws-public", icon="public-subnet", size=10)
+    node(d, "anacl", 220, 120, "nacl", "NACL\ndeny + allow rules", size=36, w=110, lsize=9)
+    node(d, "asg", 400, 120, "security-group", "Security group\n(allow rules only)", size=36, w=120, lsize=9)
+    node(d, "aec2", 600, 120, "ec2-instance", "EC2: public IP +\nfirewall software\n(optional)", size=36, w=130, lsize=9)
+    d.edge("acl", "anacl"); d.edge("anacl", "asg"); d.edge("asg", "aec2")
+    d.text("at", 784, 80, 290, 160, "• NACL (subnet, stateless): add a DENY\n  rule for the bad IP. Rules are evaluated\n  in number order, first match wins.\n• Security group (stateful): ALLOW rules\n  only, so it cannot deny one IP; allow-list\n  the good IPs instead.\n• Firewall software on the instance: works,\n  but costs CPU and the traffic already hit you.", size=9, align="left", valign="top")
+    # 2) ALB
+    d.group("b", 20, 260, 1060, 230, "2) Behind an Application Load Balancer", "aws-security", size=12)
+    node(d, "bcl", 50, 330, "client", "Client", size=40, w=70, lsize=9)
+    d.group("bvpc", 150, 290, 700, 190, "VPC", "white", icon="vpc", size=10)
+    node(d, "bnacl", 180, 340, "nacl", "NACL", size=36, w=70, lsize=9)
+    d.group("bpub", 270, 314, 230, 156, "Public subnet", "aws-public", icon="public-subnet", size=10)
+    node(d, "balb", 360, 350, "alb", "ALB + ALB security group\n(connection termination)", size=40, w=170, lsize=9)
+    d.group("bpri", 520, 314, 320, 156, "Private subnet", "aws-private", icon="private-subnet", size=10)
+    node(d, "bec2", 650, 350, "ec2-instance", "EC2 + EC2 security group\n(allows the ALB SG only)", size=40, w=180, lsize=9)
+    d.edge("bcl", "bnacl"); d.edge("bnacl", "balb"); d.edge("balb", "bec2", "new connection\nfrom ALB private IP")
+    d.text("bt", 862, 294, 212, 190, "• ALB ends the client's TCP\n  connection and opens a new one:\n  EC2 sees the ALB's private IP.\n• Client IP is in the\n  X-Forwarded-For header.\n• Block at the NACL, or with\n  AWS WAF on the ALB (next\n  diagram). EC2 firewall can't\n  see the client IP at L3.", size=9, align="left", valign="top")
+    # 3) NLB
+    d.group("c", 20, 504, 1060, 230, "3) Behind a Network Load Balancer", "aws-security", size=12)
+    node(d, "ccl", 50, 574, "client", "Client", size=40, w=70, lsize=9)
+    d.group("cvpc", 150, 534, 700, 190, "VPC", "white", icon="vpc", size=10)
+    node(d, "cnacl", 180, 584, "nacl", "NACL", size=36, w=70, lsize=9)
+    d.group("cpub", 270, 558, 230, 156, "Public subnet", "aws-public", icon="public-subnet", size=10)
+    node(d, "cnlb", 360, 594, "nlb", "NLB + NLB security group\n(no WAF on an NLB)", size=40, w=170, lsize=9)
+    d.group("cpri", 520, 558, 320, 156, "Private subnet", "aws-private", icon="private-subnet", size=10)
+    node(d, "cec2", 650, 594, "ec2-instance", "EC2 + EC2 security group\n(sees the client IP)", size=40, w=180, lsize=9)
+    d.edge("ccl", "cnacl"); d.edge("cnacl", "cnlb"); d.edge("cnlb", "cec2", "client IP\npreserved")
+    d.text("ct", 862, 538, 212, 190, "• NLB passes traffic through\n  (layer 4): client IP preservation\n  is ON by default for instance\n  targets (OFF for IP targets,\n  TCP / TLS).\n• NLB security groups: only if\n  added when the NLB is created.\n• AWS WAF does not attach to\n  an NLB: use NACL / SG.", size=9, align="left", valign="top")
+    d.box("tip", 20, 748, 1060, 60, "Exam: \"Block one malicious IP\" → NACL DENY rule (security groups can't deny).  \"Block an IP / range at layer 7, rate-limit, SQL injection\" → AWS WAF (IP set) on ALB / API Gateway / CloudFront.\n"
+          "Behind an ALB the instance sees only the ALB's IP (read X-Forwarded-For).  Behind an NLB (instance targets) the instance sees the real client IP.", "exam", size=9, align="left")
+    _fit_bottom(d, "tip")
+    return d
+
+
+def sa_block_ip_waf_cf():
+    d = Diagram("sa-07-blocking-ip-waf-cloudfront", 1100, 640, "Blocking an IP address: ALB + WAF, and CloudFront + WAF in front")
+    d.group("a", 20, 46, 1060, 220, "4) ALB + AWS WAF", "aws-security", size=12)
+    node(d, "acl", 50, 116, "client", "Client", size=40, w=70, lsize=9)
+    d.group("avpc", 150, 76, 700, 180, "VPC", "white", icon="vpc", size=10)
+    node(d, "anacl", 180, 126, "nacl", "NACL", size=36, w=70, lsize=9)
+    node(d, "awaf", 290, 86, "waf", "AWS WAF (IP address\nfiltering)", size=32, w=150, lsize=9)
+    d.group("apub", 270, 170, 230, 80, "Public subnet", "aws-public", icon="public-subnet", size=10)
+    node(d, "aalb", 360, 196, "alb", "ALB (+ SG)", size=36, w=100, lsize=9)
+    d.group("apri", 520, 100, 320, 150, "Private subnet", "aws-private", icon="private-subnet", size=10)
+    node(d, "aec2", 650, 140, "ec2-instance", "EC2 (private IP,\nSG allows ALB SG)", size=40, w=140, lsize=9)
+    d.edge("acl", "anacl"); d.edge("anacl", "aalb"); d.edge("aalb", "aec2"); d.edge("awaf", "aalb", dashed=True)
+    d.text("at", 862, 80, 212, 180, "• WAF web ACL on the ALB:\n  IP set match statement\n  (up to 10,000 IPs / ranges\n  per IP set), rate-based rules,\n  managed rules.\n• Can match the IP in a header\n  such as X-Forwarded-For\n  (forwarded IP config).", size=9, align="left", valign="top")
+    d.group("b", 20, 280, 1060, 250, "5) CloudFront + WAF in front of the ALB", "aws-security", size=12)
+    node(d, "bcl", 50, 360, "client", "Client", size=40, w=70, lsize=9)
+    node(d, "bcf", 160, 360, "cloudfront", "CloudFront\n(geo restriction)", size=40, w=110, lsize=9)
+    node(d, "bwaf", 160, 456, "waf", "AWS WAF\n(IP filtering)", size=36, w=110, lsize=9)
+    d.group("bvpc", 290, 310, 560, 210, "VPC", "white", icon="vpc", size=10)
+    node(d, "bnacl", 310, 360, "nacl", "NACL: NOT\nhelpful", size=36, w=80, lsize=9)
+    d.group("bpub", 400, 334, 200, 176, "Public subnet", "aws-public", icon="public-subnet", size=10)
+    node(d, "balb", 470, 370, "alb", "ALB (public)\nSG: CloudFront\nprefix list only", size=36, w=120, lsize=9)
+    d.group("bpri", 620, 334, 220, 176, "Private subnet", "aws-private", icon="private-subnet", size=10)
+    node(d, "bec2", 700, 380, "ec2-instance", "EC2 (private IP)", size=36, w=110, lsize=9)
+    d.edge("bcl", "bcf"); d.edge("bcf", "bnacl", "CloudFront\npublic IPs"); d.edge("bnacl", "balb"); d.edge("balb", "bec2")
+    d.edge("bwaf", "bcf", dashed=True)
+    d.text("bt", 862, 314, 212, 210, "• The ALB only sees CloudFront\n  edge IPs, so a NACL deny for\n  the client IP does nothing.\n• Block at the edge: WAF on\n  CloudFront (IP set) and\n  CloudFront geo restriction\n  (allow / block countries).\n• Lock the ALB to CloudFront:\n  SG with the managed prefix list\n  + a secret custom header.", size=9, align="left", valign="top")
+    d.box("tip", 20, 544, 1060, 82, "Exam + newer than the course\n"
+          "• \"Users from one country must be blocked, CloudFront in front\" → CloudFront geo restriction (or a WAF geo match rule).  \"Block a bad IP, CloudFront in front\" → WAF on CloudFront, not a NACL.\n"
+          "• ALB SG: allow only com.amazonaws.global.cloudfront.origin-facing (weight 55 of the 60-rule SG quota) + check a secret header.\n"
+          "• CloudFront VPC origins (2024): the ALB / NLB / EC2 can sit in a PRIVATE subnet with no public IP at all; NACL inbound rules are not evaluated for that traffic.", "exam", size=9, align="left")
+    _fit_bottom(d, "tip")
+    return d
+
+
+def sa_hpc_services():
+    d = Diagram("sa-08-hpc-services", 1100, 780, "High Performance Computing (HPC) on AWS: the four building blocks")
+    d.text("why", 20, 40, 1060, 36, "Why the cloud: create a very high number of resources in no time, speed up time to results by adding more, pay only for what you use.\n"
+           "Use: genomics, computational chemistry, financial risk modelling, weather prediction, machine learning, deep learning, autonomous driving.", size=9, align="left", valign="top")
+    d.group("dm", 20, 86, 520, 250, "Data management & transfer", "aws-migration", size=12)
+    row(d, "dm1", 36, 120, 490, "direct-connect", "AWS Direct Connect: move GB/s of data to the cloud\nover a private, secure network")
+    row(d, "dm2", 36, 172, 490, "snowball", "Snowball & Snowmobile (course): move PB of data.\nNow: Snow Family closed to new customers")
+    row(d, "dm3", 36, 224, 490, "datasync", "AWS DataSync: large data between on-premises and\nS3, EFS, FSx (all FSx types today, not just Windows)")
+    d.text("dm4", 32, 280, 500, 50, "Newer: for physical moves AWS now points new customers to\nAWS Data Transfer Terminals or partners; online = DataSync.", size=9, align="left", valign="top")
+    d.group("cn", 560, 86, 520, 250, "Compute & networking", "aws-compute", size=12)
+    row(d, "cn1", 576, 120, 490, "ec2-instances", "EC2: CPU optimised, GPU optimised (and HPC instances\nsuch as Hpc6a / Hpc7g)")
+    row(d, "cn2", 576, 172, 490, "ec2-spot", "Spot Instances / Spot Fleet for cost savings + Auto Scaling")
+    row(d, "cn3", 576, 214, 490, "ec2-instance", "Cluster placement group: same rack, same AZ, low latency;\nup to 10 Gbps single flow (5 Gbps outside)")
+    row(d, "cn4", 576, 266, 490, "efa", "Enhanced networking (ENA, SR-IOV) and Elastic Fabric\nAdapter (EFA) for MPI: see the next diagram")
+    d.group("st", 20, 350, 520, 290, "Storage", "aws-storage", size=12)
+    d.text("st0", 32, 380, 300, 18, "Instance-attached storage", size=10, bold=True, align="left")
+    row(d, "st1", 36, 400, 490, "ebs-volume", "EBS: up to 256,000 IOPS per volume with io2 Block Express\n(Nitro instances; 4,000 MiB/s, 64 TiB)")
+    row(d, "st2", 36, 452, 490, "ec2-instance", "Instance store: millions of IOPS, linked to the instance,\nlow latency, lost when the instance stops")
+    d.text("st3", 32, 500, 300, 18, "Network storage", size=10, bold=True, align="left")
+    row(d, "st4", 36, 520, 240, "s3", "S3: large blobs, not\na file system")
+    row(d, "st5", 286, 520, 240, "efs", "EFS: throughput by mode\n(Elastic / Provisioned)")
+    row(d, "st6", 36, 576, 490, "fsx-lustre", "FSx for Lustre: HPC-optimised distributed file system, millions\nof IOPS, sub-ms latency, linked to S3 (lazy load + export)")
+    d.group("ao", 560, 350, 520, 290, "Automation & orchestration", "aws-compute", size=12)
+    row(d, "ao1", 576, 384, 490, "batch", "AWS Batch: multi-node parallel jobs run ONE job across\nmany EC2 instances (main node + child nodes)")
+    row(d, "ao2", 576, 436, 490, "batch", "Batch schedules jobs and launches EC2 instances to match")
+    row(d, "ao3", 576, 478, 490, "parallel-cluster", "AWS ParallelCluster: open-source cluster management tool;\nYAML config file, pcluster CLI, CloudFormation underneath")
+    row(d, "ao4", 576, 530, 490, "parallel-cluster", "Creates the cluster (head node, queues, instance types),\nSlurm scheduler, EFA on with Efa: Enabled: true")
+    row(d, "ao5", 576, 582, 490, "pcs", "AWS Parallel Computing Service (PCS): managed Slurm.\nNow AWS's recommendation for new HPC + AI clusters")
+    d.box("tip", 20, 654, 1060, 112, "Exam + newer than the course\n"
+          "• \"Tightly coupled, nodes talk constantly (MPI), lowest latency\" → EFA + cluster placement group (one AZ).  \"Loosely coupled / embarrassingly parallel\" → Spot + Batch across AZs.\n"
+          "• \"Scratch file system for HPC reading S3 data, highest throughput\" → FSx for Lustre linked to S3.   \"Single job that spans many instances\" → Batch multi-node parallel jobs.\n"
+          "• ParallelCluster 3.16.0+ no longer supports AWS Batch as a scheduler (Slurm only); its docs recommend AWS PCS for HPC and AI workloads.\n"
+          "• \"Intel 82599 VF\" is the legacy (Xen-era) enhanced networking interface, up to 10 Gbps; ENA is the current one.", "exam", size=9, align="left")
+    _fit_bottom(d, "tip")
+    return d
+
+
+def sa_ena_efa():
+    d = Diagram("sa-09-enhanced-networking-ena-efa", 1100, 700, "EC2 Enhanced Networking (ENA, Intel 82599 VF) vs Elastic Fabric Adapter (EFA)")
+    d.group("en", 20, 46, 520, 330, "Enhanced networking (SR-IOV)", "aws-compute", size=12)
+    d.text("ent", 32, 76, 500, 36, "Higher bandwidth, higher PPS (packets per second), consistently lower latency.\nNo extra cost; the AMI needs the driver.", size=9, align="left", valign="top")
+    node(d, "ena", 80, 130, "ena", "Option 1: Elastic Network\nAdapter (ENA)\nup to 100 Gbps", size=48, w=170, lsize=9)
+    node(d, "intel", 330, 130, "eni", "Option 2: Intel 82599 VF\nup to 10 Gbps\nLEGACY (Xen: C3, C4, M4, R3…)", size=48, w=190, lsize=9)
+    d.text("en2", 32, 240, 500, 130, "• Every current (Nitro) instance type uses ENA.\n• Single flow: 5 Gbps normally, up to 10 Gbps inside a cluster\n  placement group.  ENA Express (SRD) raises a single flow to\n  25 Gbps between instances in the same AZ.\n"
+           "• Traffic still goes through the OS kernel's TCP/IP stack.", size=9, align="left", valign="top")
+    d.group("ef", 560, 46, 520, 330, "Elastic Fabric Adapter (EFA)", "aws-compute", size=12)
+    d.text("eft", 572, 76, 500, 36, "Improved ENA for HPC (and ML training): ENA + OS-bypass.\nGreat for inter-node communication, tightly coupled workloads.", size=9, align="left", valign="top")
+    d.box("app", 600, 124, 160, 36, "MPI / NCCL app", "card", size=10, auto_icon=False)
+    d.box("lf", 600, 172, 160, 36, "Libfabric", "card", size=10, auto_icon=False)
+    d.box("k", 800, 172, 140, 36, "Linux kernel\nTCP/IP stack", "gray", size=9, auto_icon=False)
+    node(d, "efa", 656, 236, "efa", "EFA device", size=44, w=110, lsize=9)
+    d.edge("app", "lf"); d.edge("lf", "efa", "OS-bypass")
+    d.edge("app", "k", "normal IP traffic", dashed=True); d.edge("k", "efa", dashed=True)
+    d.text("ef2", 572, 300, 500, 70, "• Uses the Message Passing Interface (MPI) standard (Open MPI,\n  Intel MPI) and NCCL for GPUs, via Libfabric.\n• Bypasses the Linux kernel: low latency, reliable transport (SRD).", size=9, align="left", valign="top")
+    hdr = ["", "ENA", "EFA"]
+    rows = [("What", "enhanced networking NIC", "ENA + OS-bypass interface"),
+            ("Best for", "general high-throughput networking", "tightly coupled HPC (MPI), distributed ML"),
+            ("OS", "Linux and Windows", "Linux (Windows: only AWS CDI SDK apps, else acts as ENA)"),
+            ("Scope", "any IP traffic, routable", "EFA traffic not routable: can't cross AZs or VPCs"),
+            ("Pair with", "any placement", "cluster placement group, SG allowing itself")]
+    y = _table(d, "t", 20, 390, hdr, rows, [160, 400, 500], rh=28, hcolor="aws-compute")
+    d.box("tip", 20, y + 10, 1060, 120, "Exam\n"
+          "• \"Higher bandwidth and PPS, lower latency, no extra cost\" → enhanced networking (ENA).   \"Tightly coupled HPC, MPI, inter-node latency\" → EFA (Linux).\n"
+          "• \"10 Gbps, older instance\" → Intel 82599 VF (legacy).  New instances → ENA.\n"
+          "• EFA alone is not enough: also launch in a cluster placement group, one AZ, same instance type, in one launch request.\n"
+          "• Newer: EFA-only interfaces (just the EFA device, no IP) for extra fabric cards on GPU instances.", "exam", size=9, align="left")
+    _fit_bottom(d, "tip")
+    return d
+
+
+def sa_ha_ec2():
+    d = Diagram("sa-10-highly-available-ec2", 1100, 940, "Creating a highly available EC2 instance: three ways")
+    d.group("a", 20, 46, 1060, 260, "1) Standby instance + Elastic IP moved by automation", "aws-compute", size=12)
+    node(d, "acl", 50, 120, "users", "Users\n(\"What time is it?\")", size=40, w=120, lsize=9)
+    node(d, "aeip", 240, 120, "ec2-eip", "Elastic IP", size=40, w=80, lsize=9)
+    node(d, "apub", 420, 80, "ec2-instance", "Public EC2\n(\"5:30 pm!\")", size=40, w=100, lsize=9)
+    node(d, "acw", 620, 80, "cw-alarm", "CloudWatch Event\n(or alarm on a metric)", size=40, w=150, lsize=9)
+    node(d, "alam", 820, 80, "lambda", "Lambda: start the standby\n+ attach the Elastic IP", size=40, w=170, lsize=9)
+    node(d, "astb", 420, 214, "ec2-instance", "Standby EC2", size=40, w=100, lsize=9)
+    d.edge("acl", "aeip"); d.edge("aeip", "apub", "attachment"); d.edge("apub", "acw", "monitor"); d.edge("acw", "alam", "trigger")
+    d.edge("alam", "astb", "start + move EIP", dashed=True)
+    d.text("at", 560, 190, 510, 110, "• The Elastic IP is the fixed address clients use; moving it to the\n  standby instance is the failover.\n• Today you'd use an EventBridge rule (CloudWatch Events was renamed)\n  or a CloudWatch alarm action.\n• Cheapest, but you write and test the failover code yourself.", size=9, align="left", valign="top")
+    d.group("b", 20, 320, 1060, 290, "2) Auto Scaling group (min 1 / max 1 / desired 1) across 2 AZs", "aws-compute", size=12)
+    node(d, "bcl", 50, 410, "users", "Users", size=40, w=70, lsize=9)
+    node(d, "beip", 170, 410, "ec2-eip", "Elastic IP", size=40, w=80, lsize=9)
+    d.group("basg", 300, 350, 500, 250, "Auto Scaling group", "white", icon="asg-group", size=10)
+    d.group("baz1", 320, 380, 220, 200, "Availability Zone 1", "white", dashed=True, size=10)
+    node(d, "bec1", 400, 430, "ec2-instance", "Public EC2\n(terminated)", size=40, w=110, lsize=9)
+    d.group("baz2", 560, 380, 220, 200, "Availability Zone 2", "white", dashed=True, size=10)
+    node(d, "bec2", 640, 430, "ec2-instance", "Replacement EC2\n(user data attaches\nthe EIP by tag)", size=40, w=140, lsize=9)
+    d.edge("bcl", "beip"); d.edge("beip", "bec1", dashed=True); d.edge("bec1", "bec2", "replacement")
+    d.text("bt", 812, 352, 262, 250, "ASG settings\n• 1 min, 1 max, 1 desired\n• ≥ 2 AZs\n• EC2 user data attaches the\n  Elastic IP (found by tag)\n• EC2 instance role allows the\n  API call to attach the EIP\n  (ec2:AssociateAddress)\n\nASG replaces a failed instance\nin another AZ by itself: no\nstandby to pay for.", size=9, align="left", valign="top")
+    d.group("c", 20, 624, 1060, 300, "3) ASG + EBS: keep the data with lifecycle hooks", "aws-compute", size=12)
+    d.group("caz1", 40, 660, 320, 200, "Availability Zone 1", "white", dashed=True, size=10)
+    node(d, "cec1", 70, 700, "ec2-instance", "Public EC2", size=40, w=90, lsize=9)
+    node(d, "cvol1", 220, 700, "ebs-volume", "EBS volume", size=40, w=90, lsize=9)
+    node(d, "csnap", 440, 700, "ebs-snapshot", "EBS snapshot\n+ tags", size=40, w=110, lsize=9)
+    d.group("caz2", 600, 660, 320, 200, "Availability Zone 2", "white", dashed=True, size=10)
+    node(d, "cvol2", 640, 700, "ebs-volume", "EBS volume\ncreated + attached", size=40, w=120, lsize=9)
+    node(d, "cec2", 800, 700, "ec2-instance", "Replacement EC2", size=40, w=110, lsize=9)
+    d.edge("cec1", "cvol1"); d.edge("cvol1", "csnap", "terminate hook:\nsnapshot")
+    d.edge("csnap", "cvol2", "launch hook:\nrestore"); d.edge("cvol2", "cec2")
+    d.text("ct", 40, 866, 1030, 54, "• On the ASG terminate lifecycle hook: take an EBS snapshot (+ tags).  On the launch lifecycle hook: create a volume from the snapshot in the new AZ and attach it.\n"
+           "• Why: an EBS volume lives in ONE AZ; a snapshot (stored regionally) is how its data moves to another AZ.  The Elastic IP is attached by user data as in (2).\n"
+           "• Lifecycle hooks hold the instance in a wait state: default heartbeat timeout 3,600 s (1 hour).", size=9, align="left", valign="top")
+    return d
+
+
+def sa_ex_serverless_web():
+    d = Diagram("sa-11-example-serverless-web-app", 1100, 660, "Worked example A: serverless web app (static site + REST API + database)")
+    node(d, "u", 40, 150, "users", "Users\n(browser / mobile)", size=44, w=120, lsize=9)
+    node(d, "r53", 180, 150, "route53", "Route 53\n(alias → CloudFront)", size=40, w=130, lsize=9)
+    node(d, "cf", 330, 150, "cloudfront", "CloudFront\n(+ WAF)", size=44, w=100, lsize=9)
+    node(d, "s3", 330, 290, "s3-bucket", "S3: HTML / JS / CSS\n(private, OAC)", size=40, w=130, lsize=9)
+    node(d, "cog", 180, 290, "cognito", "Cognito user pool\n(sign-up / sign-in, JWT)", size=40, w=150, lsize=9)
+    d.group("reg", 470, 50, 610, 380, "Region", "white", icon="region", size=10)
+    node(d, "agw", 510, 150, "api-gateway", "API Gateway\n(Cognito authorizer,\nthrottling, cache)", size=44, w=140, lsize=9)
+    node(d, "lam", 690, 150, "lambda", "Lambda\n(business logic)", size=44, w=110, lsize=9)
+    node(d, "dax", 850, 90, "dax", "DAX (optional:\nmicrosecond reads)", size=40, w=130, lsize=9)
+    node(d, "ddb", 980, 150, "dynamodb", "DynamoDB\n(on-demand)", size=44, w=100, lsize=9)
+    node(d, "sm", 690, 300, "secrets-manager", "Secrets Manager /\nParameter Store", size=36, w=130, lsize=9)
+    node(d, "cw", 850, 300, "cloudwatch", "CloudWatch logs +\nmetrics, X-Ray", size=36, w=130, lsize=9)
+    node(d, "ses", 980, 300, "sqs", "SQS: slow work\n(e-mails, reports)", size=36, w=120, lsize=9)
+    d.edge("u", "r53"); d.edge("r53", "cf"); d.edge("cf", "s3", "static"); d.edge("cf", "agw", "/api/*")
+    d.edge("u", "cog", "log in", dashed=True); d.edge("agw", "lam"); d.edge("lam", "dax"); d.edge("dax", "ddb"); d.edge("lam", "ddb")
+    d.edge("lam", "sm", dashed=True); d.edge("lam", "ses", "async", dashed=True)
+    d.box("flow", 20, 444, 1060, 200, "How a request flows, and why each piece\n"
+          "1. Route 53 alias → CloudFront. Static files come from a private S3 bucket through Origin Access Control (OAC): users can't bypass CloudFront.\n"
+          "2. The browser logs in with Cognito and gets a JWT; API calls to /api/* go through CloudFront to API Gateway, whose Cognito authorizer checks the token.\n"
+          "3. API Gateway throttles, validates and (REST) caches; Lambda runs the logic; DynamoDB stores data (on-demand = no capacity planning). DAX if reads must be microseconds.\n"
+          "4. Slow work (e-mails, PDFs) goes to SQS and another Lambda, so the API answers fast.  Secrets in Secrets Manager; logs, metrics and traces in CloudWatch / X-Ray.\n"
+          "Why serverless: no servers to patch, scales to zero and to spikes, pay per request.  Watch: Lambda 15-min limit, cold starts, DynamoDB key design.\n"
+          "Exam keywords: \"no servers to manage\", \"unpredictable traffic\", \"pay only when used\" → this pattern.  \"Users sign in\" → Cognito user pool.", "exam", size=9, align="left")
+    _fit_bottom(d, "flow")
+    return d
+
+
+def sa_ex_event_pipeline():
+    d = Diagram("sa-12-example-event-driven-image-pipeline", 1100, 680, "Worked example B: event-driven image processing pipeline")
+    node(d, "u", 40, 140, "users", "Users upload\n(pre-signed URL)", size=44, w=120, lsize=9)
+    node(d, "s3", 190, 140, "s3-bucket", "S3 uploads/\nbucket", size=44, w=100, lsize=9)
+    node(d, "eb", 340, 140, "eventbridge", "EventBridge rule\n(suffix .jpg, size\n< 20 MB)", size=44, w=130, lsize=9)
+    node(d, "q", 500, 140, "sqs", "SQS queue\n(buffer)", size=44, w=90, lsize=9)
+    node(d, "dlq", 500, 290, "sqs-queue", "DLQ\n(after 5 tries)", size=40, w=100, lsize=9)
+    node(d, "lam", 650, 140, "lambda", "Lambda: thumbnail\n+ call Rekognition", size=44, w=130, lsize=9)
+    node(d, "rk", 650, 290, "rekognition", "Rekognition\n(labels, moderation)", size=40, w=130, lsize=9)
+    node(d, "out", 820, 60, "s3-bucket", "S3 thumbnails/\n(another bucket)", size=40, w=120, lsize=9)
+    node(d, "ddb", 820, 170, "dynamodb", "DynamoDB\n(metadata, labels)", size=40, w=120, lsize=9)
+    node(d, "sns", 980, 170, "sns", "SNS: notify user /\nmoderation team", size=40, w=120, lsize=9)
+    node(d, "alarm", 330, 290, "cw-alarm", "CloudWatch alarm on\nDLQ depth > 0", size=40, w=140, lsize=9)
+    d.edge("u", "s3", "PUT"); d.edge("s3", "eb", "Object Created"); d.edge("eb", "q"); d.edge("q", "lam", "poll (batch)")
+    d.edge("q", "dlq", "maxReceiveCount", dashed=True); d.edge("lam", "rk"); d.edge("lam", "out"); d.edge("lam", "ddb"); d.edge("ddb", "sns", "Streams → Lambda")
+    d.edge("dlq", "alarm", dashed=True)
+    d.box("flow", 20, 400, 1060, 264, "How it works, and the design choices\n"
+          "1. The client uploads straight to S3 with a pre-signed URL (no web server in the data path).\n"
+          "2. S3 sends Object Created events to EventBridge; a rule filters on suffix and size (S3 native notifications only filter on prefix / suffix).\n"
+          "3. EventBridge → SQS buffers spikes: 10,000 uploads at once just make the queue longer. Lambda polls in batches; concurrency grows with the backlog.\n"
+          "4. Lambda makes the thumbnail, writes it to a DIFFERENT bucket (writing back to the same prefix would re-trigger itself: an infinite loop), asks Rekognition for labels.\n"
+          "5. Metadata goes to DynamoDB; DynamoDB Streams → Lambda → SNS tells the user or a moderation team.\n"
+          "6. A message that fails 5 times goes to the DLQ (redrive policy on the queue); a CloudWatch alarm on DLQ depth pages someone; redrive later.\n"
+          "Why: every step is decoupled and scales on its own; failures are kept, not lost; you pay per image.\n"
+          "Variants: need order per user → SQS FIFO with MessageGroupId = user ID.  Several consumers of the same upload → S3 → SNS → many SQS (fan-out).\n"
+          "Multi-step with waits / human approval → Step Functions instead of chaining Lambdas.  Video → MediaConvert / Rekognition Video (async, SNS on completion).", "exam", size=9, align="left")
+    _fit_bottom(d, "flow")
+    return d
+
+
+def sa_ex_hpc_cluster():
+    d = Diagram("sa-13-example-hpc-cluster", 1100, 760, "Worked example C: tightly coupled HPC cluster (weather / CFD simulation)")
+    node(d, "dc", 30, 250, "corp-dc", "On-prem lab\n(input data)", size=44, w=110, lsize=9)
+    node(d, "dx", 30, 370, "direct-connect", "Direct Connect /\nDataSync", size=40, w=110, lsize=9)
+    node(d, "eng", 30, 110, "user", "Engineer\n(SSH / web portal)", size=40, w=120, lsize=9)
+    d.group("reg", 170, 46, 910, 470, "Region", "white", icon="region", size=10)
+    node(d, "s3", 200, 330, "s3-bucket", "S3: input data +\nresults (lifecycle →\nGlacier)", size=44, w=130, lsize=9)
+    d.group("vpc", 360, 76, 700, 426, "VPC", "white", icon="vpc", size=10)
+    d.group("az", 380, 106, 670, 386, "Availability Zone 1 (single AZ on purpose)", "white", dashed=True, size=10)
+    node(d, "head", 410, 150, "parallel-cluster", "Head node\n(ParallelCluster or\nPCS managed Slurm)", size=44, w=140, lsize=9)
+    node(d, "fsx", 410, 330, "fsx-lustre", "FSx for Lustre\n(scratch or persistent,\nlinked to S3)", size=44, w=150, lsize=9)
+    d.group("pg", 580, 140, 450, 220, "Cluster placement group (same instance type)", "aws-compute", size=10)
+    for i, (xx, yy) in enumerate(((610, 180), (720, 180), (830, 180), (940, 180), (610, 270), (720, 270), (830, 270), (940, 270))):
+        node(d, f"n{i}", xx, yy, "hpc-instance", "EFA", size=36, w=50, lsize=8)
+    d.text("pgt", 596, 326, 430, 30, "Compute nodes (Hpc7a / Hpc6a / C7i…), each with an EFA, MPI over Libfabric", size=9, align="left")
+    node(d, "spot", 600, 400, "ec2-spot", "Spot queue for loosely\ncoupled pre/post jobs", size=36, w=150, lsize=9)
+    node(d, "cw", 800, 400, "cloudwatch", "CloudWatch dashboard\n+ budget alarms", size=36, w=150, lsize=9)
+    d.edge("dc", "dx"); d.edge("dx", "s3", "bulk data"); d.edge("eng", "head", "submit job")
+    d.edge("s3", "fsx", "lazy load\n/ export", both=True); d.edge("head", "n0", "Slurm"); d.edge("fsx", "n4", "POSIX mount")
+    d.box("flow", 20, 530, 1060, 216, "How it works, and the design choices\n"
+          "1. Data arrives in S3 (Direct Connect / DataSync; physical transfer for PBs). FSx for Lustre is linked to the bucket: files load on first access, results export back to S3.\n"
+          "2. The engineer submits a job to Slurm on the head node. ParallelCluster (open source, YAML config, CloudFormation underneath) or AWS PCS (managed Slurm) scales compute up for the job and down to zero after.\n"
+          "3. Compute nodes sit in ONE cluster placement group in ONE AZ, same instance type, each with an EFA: MPI traffic bypasses the kernel for the lowest latency. EFA traffic can't cross AZs anyway.\n"
+          "4. Loosely coupled steps (pre-processing, parameter sweeps) run on Spot in another queue, or as AWS Batch array / multi-node jobs.\n"
+          "5. Results go back to S3, lifecycle to Glacier; delete the FSx scratch file system after the run to stop paying.\n"
+          "Why: thousands of cores for hours instead of a cluster bought for years.  Trade-off: single AZ = an AZ outage stops the run (checkpoint to FSx / S3 often).\n"
+          "Exam: \"tightly coupled, MPI, lowest inter-node latency\" → EFA + cluster placement group.  \"Fast shared file system over S3 data\" → FSx for Lustre.", "exam", size=9, align="left")
+    _fit_bottom(d, "flow")
+    return d
+
+
+def sa_ex_global_cache():
+    d = Diagram("sa-14-example-global-web-caching-edge", 1100, 700, "Worked example D: global web app with caching at every layer + edge security")
+    node(d, "u", 30, 160, "users", "Users\nworldwide", size=44, w=90, lsize=9)
+    node(d, "r53", 150, 160, "route53", "Route 53\n(alias)", size=40, w=90, lsize=9)
+    d.group("edge", 260, 46, 250, 330, "Edge (global)", "aws-gen", size=10)
+    node(d, "cf", 340, 170, "cloudfront", "CloudFront\n(cache static + some\ndynamic, TTL)", size=44, w=150, lsize=9)
+    node(d, "waf", 280, 70, "waf", "WAF: IP sets, rate\nlimit, managed rules", size=36, w=130, lsize=9)
+    node(d, "sh", 420, 70, "shield", "Shield (Std\nfree; Advanced)", size=36, w=100, lsize=9)
+    d.group("reg", 530, 46, 550, 330, "Region (VPC, 2+ AZs)", "white", icon="region", size=10)
+    node(d, "alb", 560, 150, "alb", "ALB (VPC origin\nor SG = CloudFront\nprefix list)", size=40, w=130, lsize=9)
+    node(d, "asg", 720, 150, "ec2-autoscaling", "EC2 Auto Scaling\n(stateless app)", size=40, w=120, lsize=9)
+    node(d, "ec", 880, 90, "elasticache", "ElastiCache Redis /\nValkey: sessions +\nhot queries", size=40, w=140, lsize=9)
+    node(d, "aur", 880, 240, "aurora", "Aurora (writer +\nread replicas)", size=40, w=120, lsize=9)
+    d.edge("u", "r53"); d.edge("r53", "cf"); d.edge("cf", "alb", "cache miss\n(dynamic)"); d.edge("alb", "asg"); d.edge("asg", "ec", "1. cache")
+    d.edge("asg", "aur", "2. on miss"); d.edge("waf", "cf", dashed=True); d.edge("sh", "cf", dashed=True)
+    d.text("hit", 560, 280, 510, 80, "Hit ratios multiply: if CloudFront serves 80 % and Redis 90 % of the rest,\nonly 2 % of requests reach Aurora.  Reads that still miss go to Aurora\nreplicas (reader endpoint); writes go to the writer.", size=9, align="left", valign="top")
+    d.box("flow", 20, 390, 1060, 296, "How it works, and the design choices\n"
+          "1. Route 53 alias → CloudFront. Static assets (and cacheable API GETs) are served from edge locations; TTLs and the cache key decide freshness. Invalidate on deploy.\n"
+          "2. WAF on CloudFront blocks bad IPs, countries, bots and floods before they reach the Region; Shield Standard is on for free (Advanced for DDoS cost protection + response team).\n"
+          "3. The ALB accepts traffic only from CloudFront: CloudFront VPC origin (ALB in private subnets), or SG with the CloudFront managed prefix list + a secret header.\n"
+          "4. The app tier is stateless (sessions in ElastiCache), so the Auto Scaling group can add / remove instances in any AZ.\n"
+          "5. App code uses lazy loading with a TTL for hot reads, write-through for data that must be fresh; Aurora replicas take the remaining reads.\n"
+          "Why: lower latency for far-away users, far less load (and cost) on the database, attacks stopped at the edge.\n"
+          "Going multi-Region: Aurora Global Database (secondary Region reads, < 1 min promotion) + Route 53 latency / failover routing, or Global Accelerator for TCP/UDP.\n"
+          "Exam keywords: \"global users, static + dynamic, reduce latency\" → CloudFront.  \"Session state lost when instances scale in\" → ElastiCache / DynamoDB sessions.\n"
+          "\"Read-heavy DB, same queries\" → ElastiCache.  \"Protect against SQL injection / bad IPs at the edge\" → WAF on CloudFront.", "exam", size=9, align="left")
+    _fit_bottom(d, "flow")
+    return d
+
+
+def sa_ex_three_tier():
+    d = Diagram("sa-15-example-three-tier-multi-az", 1100, 760, "Worked example E: classic three-tier web app, highly available across two AZs")
+    node(d, "u", 30, 220, "users", "Users", size=44, w=70, lsize=9)
+    node(d, "r53", 30, 340, "route53", "Route 53", size=40, w=80, lsize=9)
+    d.group("reg", 130, 46, 950, 480, "Region", "white", icon="region", size=10)
+    d.group("vpc", 150, 76, 910, 440, "VPC 10.0.0.0/16", "white", icon="vpc", size=10)
+    node(d, "igw", 170, 210, "igw", "Internet\ngateway", size=36, w=80, lsize=9)
+    for k, (x0, az) in enumerate(((270, "Availability Zone A"), (670, "Availability Zone B"))):
+        d.group(f"az{k}", x0, 100, 380, 406, az, "white", dashed=True, size=10)
+        d.group(f"pub{k}", x0 + 14, 128, 352, 100, "Public subnet (web tier entry)", "aws-public", icon="public-subnet", size=9)
+        node(d, f"nat{k}", x0 + 260, 158, "nat-gateway", "NAT gateway", size=34, w=90, lsize=9)
+        d.group(f"app{k}", x0 + 14, 240, 352, 120, "Private subnet (app tier)", "aws-private", icon="private-subnet", size=9)
+        node(d, f"ec2{k}", x0 + 60, 276, "ec2-instance", "EC2 (ASG)", size=36, w=80, lsize=9)
+        node(d, f"ec2b{k}", x0 + 170, 276, "ec2-instance", "EC2 (ASG)", size=36, w=80, lsize=9)
+        d.group(f"db{k}", x0 + 14, 372, 352, 124, "Private subnet (data tier)", "aws-private", icon="private-subnet", size=9)
+        node(d, f"rds{k}", x0 + (230 if k == 0 else 60), 410, "rds", "RDS primary" if k == 0 else "RDS standby\n(sync replica)", size=36, w=100, lsize=9)
+        node(d, f"ec{k}", x0 + (60 if k == 0 else 230), 410, "elasticache", "ElastiCache\nnode", size=36, w=90, lsize=9)
+    node(d, "alb", 640, 150, "alb", "ALB (spans both\npublic subnets)", size=44, w=110, lsize=9)
+    d.edge("u", "r53"); d.edge("r53", "igw", "alias → ALB"); d.edge("igw", "alb")
+    d.edge("alb", "ec2b0"); d.edge("alb", "ec21")
+    d.edge("rds0", "rds1", "Multi-AZ\nsync")
+    d.box("flow", 20, 540, 1060, 206, "How it works, and the design choices\n"
+          "• Three subnet tiers per AZ: public (ALB, NAT gateway), private app (EC2 in one Auto Scaling group spanning both AZs), private data (RDS, ElastiCache).\n"
+          "• Security groups chain by reference: ALB SG allows 443 from the internet → app SG allows the port only from the ALB SG → DB SG allows 3306/5432 only from the app SG.\n"
+          "• One NAT gateway PER AZ so an AZ failure doesn't cut the other AZ's outbound internet (patches, APIs). S3 / DynamoDB through gateway endpoints (free, no NAT cost).\n"
+          "• RDS Multi-AZ: synchronous standby in AZ B, automatic failover (same endpoint). Add read replicas for read scaling; ElastiCache for hot reads and sessions.\n"
+          "• ALB health checks + ASG replace bad instances; target tracking on CPU / request count scales the tier.  Backups: RDS automated backups + snapshots, AMIs via launch template.\n"
+          "Why: the textbook answer for \"highly available, scalable, secure\" when the app needs servers (legacy, long-running, OS access).\n"
+          "Exam: ALB needs subnets in ≥ 2 AZs.  \"DB must survive an AZ failure\" → Multi-AZ (not a read replica).  \"Private instances need updates\" → NAT gateway in a public subnet.", "exam", size=9, align="left")
+    _fit_bottom(d, "flow")
+    return d
+
+
+SOLUTIONS = [sa_landscape, sa_lambda_sns_sqs, sa_fanout, sa_s3_eventbridge, sa_caching, sa_block_ip, sa_block_ip_waf_cf,
+             sa_hpc_services, sa_ena_efa, sa_ha_ec2, sa_ex_serverless_web, sa_ex_event_pipeline, sa_ex_hpc_cluster,
+             sa_ex_global_cache, sa_ex_three_tier]
 
 
 ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_assume, mfa_password,
@@ -5874,6 +6399,7 @@ ALL = [iam_big_picture, policy_anatomy, policy_evaluation, access_methods, role_
        storage_compare, ebs_snapshots_ami, ebs_volume_types, efs_classes,
        elb_types, alb_flow, asg,
        rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY + SECURITY + VPC + DR + OTHER
+       rds_replicas_multiaz, aurora, rds_backup_proxy, elasticache] + ROUTE53 + S3 + CLOUDFRONT + STORAGE_EXTRAS + MESSAGING + EKS + CONTAINERS + SERVERLESS + DATABASES + ANALYTICS + ML + MONITORING + IDENTITY + SECURITY + VPC + DR + SOLUTIONS
 
 if __name__ == "__main__":
     force = "--force" in sys.argv
