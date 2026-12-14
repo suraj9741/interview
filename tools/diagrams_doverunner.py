@@ -434,7 +434,7 @@ def mixxi_architecture():
     d.edge("usr", "r53")
     node(d, "ai", 1080, 70, "client", "Hosted AI model APIs\n(called by render workers)", w=150)
     d.group("acct", 20, 180, 1220, 440, "Production account · ap-south-1 · 3 AZs, NAT gateway per AZ (dev, staging + qa: non-prod account, us-west-1)", "white", aws=True, icon="vpc", size=12)
-    d.group("eks", 36, 216, 560, 300, "EKS Auto Mode cluster (prod) · pods on a secondary-CIDR pod subnet (I)", "aws-compute", aws=True, icon="eks", size=11)
+    d.group("eks", 36, 216, 560, 300, "EKS Auto Mode, prod (1 of 3: dev, staging, prod) · pod subnets (I)", "aws-compute", aws=True, icon="eks", size=11)
     row(d, "api", 52, 254, 260, "eks", "Platform API (Python)\nHPA 3-15 + 6 workers", h=46)
     row(d, "out", 52, 310, 260, "eks", "Outbox dispatcher\n(DB write → Kafka)", h=46)
     row(d, "show", 52, 366, 260, "eks", "Live-show API\nWebSocket, HPA 3-10", h=46)

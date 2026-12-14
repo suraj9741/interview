@@ -2,7 +2,7 @@
 
 ![What happens between kubectl apply and a pod receiving traffic](diagrams/dv-04-k8s-pod-startup.drawio.svg)
 
-**Your evidence:** Koko: 3 EKS clusters (dev, stage, prod), 6-7 services each, ~100 pods total, HPA on each service, Swarm → EKS migration, EKS upgrades, federated Prometheus. One2N/Mixxi: one EKS **Auto Mode** cluster per environment (dev, staging, prod; confirm whether it is 2 or 3), 3 services (~15 workloads in prod), pod subnets on a secondary VPC CIDR, Argo CD, HPA, NodeClass fix.
+**Your evidence:** Koko: 3 EKS clusters (dev, stage, prod), 6-7 services each, ~100 pods total, HPA on each service, Swarm → EKS migration, EKS upgrades, federated Prometheus. One2N/Mixxi: **3 EKS Auto Mode clusters** (dev, staging, prod), 3 services (~15 workloads in prod), pod subnets on a secondary VPC CIDR, Argo CD, HPA, NodeClass fix.
 
 **Your past misses, all covered here:** pod startup sequence, probes, "ReplicaSet recreates the pod", PVC expansion, Cluster Autoscaler vs Karpenter, HPA details. Read §2, §4 and §7 twice.
 

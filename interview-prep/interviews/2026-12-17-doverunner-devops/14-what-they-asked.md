@@ -183,7 +183,7 @@ What each piece does, and what breaks without it:
 
 > "Mixxi is a GenAI music and video platform: users create videos in a mobile app, and there's a live competition show on top.
 >
-> We run one EKS Auto Mode cluster per environment. Dev and staging are in a non-prod account in us-west-1, and production has its own account in Mumbai, across three AZs with a NAT gateway in each. Pods get IPs from separate pod subnets on a secondary CIDR, which **I** implemented to stop IP exhaustion.
+> We run **three EKS Auto Mode clusters**, one per environment. Dev and staging are in a non-prod account in us-west-1, and production has its own account in Mumbai, across three AZs with a NAT gateway in each. Pods get IPs from separate pod subnets on a secondary CIDR, which **I** implemented to stop IP exhaustion.
 >
 > Users come in through Route 53. Web apps and media come from CloudFront, media through signed URLs. API calls hit one public ALB that routes by host name to two APIs. Cognito handles sign-in.
 >
@@ -206,7 +206,7 @@ What each piece does, and what breaks without it:
 | Single point of failure? | Answer generally: "a single-pod Redis used as the Celery broker; I'd move it to ElastiCache with Multi-AZ." Don't list a client's security gaps in an interview. |
 | What would you improve? | WAF in front of the ALB and CloudFront, network policies in every environment, cross-Region backup copies. |
 
-**Check before Thursday:** you told me on 27 Nov "2 EKS clusters". The project diagrams show three VPCs: dev, staging (qa runs inside it) and prod. If dev and staging each have their own cluster, the real count is **three**, not two. Settle the number before Thursday and use it every time, because they'll compare it with your resume.
+**Cluster count (settled 14 Dec): three EKS Auto Mode clusters**, one each for dev, staging (qa runs as a namespace inside it) and prod. Say "three" every time, here and on any form.
 
 ---
 
