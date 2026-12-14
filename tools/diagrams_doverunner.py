@@ -422,9 +422,58 @@ def sns_sqs_lambda_guardduty():
     return d
 
 
+def mixxi_architecture():
+    d = Diagram("dv-15-mixxi-architecture", 1260, 860, "One2N / Mixxi (current project): GenAI video platform on EKS Auto Mode, Kafka between the API and the render pipeline")
+    node(d, "usr", 30, 70, "mobile-app", "Mobile app ·\ncreator tools · show", w=150)
+    d.group("edge", 200, 40, 820, 120, "Edge and identity", "aws-gen", aws=True, size=12)
+    node(d, "r53", 230, 76, "route53", "Route 53 + ACM", w=120)
+    node(d, "cf", 390, 76, "cloudfront", "CloudFront: web from S3,\nmedia via signed URLs", w=180)
+    node(d, "alb", 610, 76, "alb", "Public ALB\n(host routing, LB Controller)", w=190)
+    node(d, "cog", 840, 76, "cognito", "Cognito\napp + staff pools", w=150)
+    d.edge("usr", "r53")
+    node(d, "ai", 1080, 70, "client", "Hosted AI model APIs\n(called by render workers)", w=150)
+    d.group("acct", 20, 180, 1220, 440, "Production account · ap-south-1 · 3 AZs, NAT gateway per AZ (dev, staging + qa: non-prod account, us-west-1)", "white", aws=True, icon="vpc", size=12)
+    d.group("eks", 36, 216, 560, 300, "EKS Auto Mode cluster (prod) · pods on a secondary-CIDR pod subnet (I)", "aws-compute", aws=True, icon="eks", size=11)
+    row(d, "api", 52, 254, 260, "eks", "Platform API (Python)\nHPA 3-15 + 6 workers", h=46)
+    row(d, "out", 52, 310, 260, "eks", "Outbox dispatcher\n(DB write → Kafka)", h=46)
+    row(d, "show", 52, 366, 260, "eks", "Live-show API\nWebSocket, HPA 3-10", h=46)
+    row(d, "trk", 52, 422, 260, "eks", "Status tracker\n(webhook → Kafka)", h=46)
+    row(d, "brg", 324, 254, 260, "eks", "Kafka bridge\n(request → Celery job)", h=46)
+    row(d, "cel", 324, 310, 260, "eks", "Celery render workers\nHPA 4-20, prefetch 1", h=46)
+    row(d, "red", 324, 366, 260, "redis", "Redis (StatefulSet)\nCelery broker", h=46)
+    row(d, "eso", 324, 422, 260, "secrets-manager", "External Secrets ·\nPod Identity", h=46)
+    d.text("eksn", 40, 478, 552, 30, "~15 workloads in the prod namespace · one shared Helm chart \n(Deployment, Service, HPA, ExternalSecret, Ingress)", size=9)
+    d.edge("alb", "eks", points=[(632, 205), (560, 205)])
+    node(d, "msk", 650, 300, "msk", "Amazon MSK (Kafka)\nIAM auth · Avro schemas\nin Glue Schema Registry", w=190)
+    d.edge("eks", "msk", "requests /\nstatus", both=True)
+    d.group("data", 880, 216, 344, 300, "Data", "aws-storage", aws=True, size=12)
+    row(d, "rds", 896, 252, 312, "rds", "RDS MariaDB Multi-AZ\nPITR 7 days, deletion protection", h=46)
+    row(d, "os", 896, 308, 312, "opensearch", "OpenSearch (3 AZs)", h=46)
+    row(d, "s3", 896, 364, 312, "s3", "S3: uploads, renders,\nweb bundles (versioned)", h=46)
+    row(d, "nep", 896, 420, 312, "neptune", "Neptune (graph)", h=46)
+    row(d, "lam", 896, 466, 312, "lambda", "Lambda rotates DB password", h=40)
+    d.group("sec", 36, 530, 1188, 76, "Access and availability", "aws-security", aws=True, size=11)
+    d.text("sect", 52, 550, 540, 52, "Secrets Manager → External Secrets → K8s Secrets · Pod Identity (no keys)\nEKS API endpoint private, people come in through SSO roles\nData stores in private subnets, SGs allow only node + pod CIDRs", size=10, align="left")
+    d.text("sect2", 640, 550, 570, 52, "S3 gateway + ECR interface endpoints: image pulls and S3 skip NAT\nRDS Multi-AZ · OpenSearch over 3 AZs · pods spread by zone, PDBs", size=10, align="left")
+    d.group("ci", 20, 636, 1220, 150, "Delivery: GitHub Actions → ECR → GitOps repo (digest) → Argo CD · infrastructure: Terragrunt + OpenTofu", "aws-appint", aws=True, size=12)
+    node(d, "gh", 50, 676, "git-repo", "Service repo\n(GitHub)", w=120)
+    node(d, "gha", 220, 676, "cli", "GitHub Actions\nbuild · gitleaks · Trivy", w=170)
+    node(d, "oidc", 420, 676, "iam-role", "OIDC → AWS role\n(no static keys)", w=150)
+    node(d, "ecr", 600, 676, "ecr", "ECR\n(image by digest)", w=130)
+    node(d, "ops", 770, 676, "git-repo", "GitOps repo\nvalues per env", w=130)
+    node(d, "argo", 940, 676, "k8s-api", "Argo CD\nApplicationSet", w=130)
+    node(d, "tg", 1110, 676, "cli", "Terragrunt +\nOpenTofu (S3 state)", w=130)
+    for a, b in [("gh", "gha"), ("gha", "oidc"), ("oidc", "ecr"), ("ecr", "ops"), ("ops", "argo")]:
+        d.edge(a, b)
+    d.edge("argo", "eks", "sync", points=[(962, 622), (612, 622), (612, 500)])
+    d.text("cap", 20, 796, 1220, 60, "Observability: Grafana Cloud through Alloy (OTLP metrics, logs, profiles), dashboards and alerts as code. Say \"I\" only for what you built:\n"
+           "pod subnets + NodeClass fix, EKS cost −30%; check the rest. Never list a client's security gaps in an interview.", size=11)
+    return d
+
+
 ALL = [company_and_role, cicd_gitops, docker_multistage, k8s_pod_startup, aws_multi_region, terraform_workflow,
        bash_pipeline, automation_flow, observability_stack, devsecops_gates, request_path, incident_flow,
-       koko_architecture, sns_sqs_lambda_guardduty]
+       koko_architecture, sns_sqs_lambda_guardduty, mixxi_architecture]
 
 if __name__ == "__main__":
     force = "--force" in sys.argv

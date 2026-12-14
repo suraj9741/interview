@@ -78,9 +78,59 @@ Rule you already use: **"I" for what you built, "we" for team diagnosis.** Every
 | Single point of failure? | Be honest: name one (e.g. a single NAT gateway, if that was the case, or a third-party payment provider) and what you'd do (NAT per AZ; Blackbox alerting + retries/queueing for the provider). Interviewers like this answer. |
 | What would you change now? | Canary deploys with Argo Rollouts; image scanning in Jenkins; Karpenter for node scaling; remote_write to a long-term metrics store. |
 
-### Backup: the One2N / Mixxi architecture (if they ask about your current company)
+### 2b. Your current project: One2N / Mixxi (the stronger diagram for DoveRunner)
 
-2 **EKS Auto Mode** clusters, 3-4 services each, HPA, **pod subnets on a secondary VPC CIDR** (pods don't eat node-subnet IPs), deployed through **Argo CD**; the **NodeClass named `default`** collided with Auto Mode's built-in NodeClass so Argo CD and Auto Mode overwrote each other: **I** implemented the fix (env-specific NodeClass names). Plus **QuickSight + CUR** FinOps dashboards and **EKS cost −30%** (gp3, Graviton, telemetry pods in one AZ).
+![Mixxi on AWS: CloudFront and ALB in front of EKS Auto Mode, Kafka (MSK) between the API and the GenAI video pipeline, GitHub Actions to Argo CD, Terragrunt for the estate](diagrams/dv-15-mixxi-architecture.drawio.svg)
+
+**Why this one matters more than you think:** Mixxi uses **GitHub Actions with OIDC, Trivy and gitleaks in CI, Kafka, Lambda, Secrets Manager with External Secrets, Pod Identity, and per-account environments**. Those are the exact things the DoveRunner JD and their past questions point at. Koko is your older, simpler story. Mixxi is current and closer to what they run.
+
+**The uncomfortable part:** the project *had* GitHub Actions and Trivy. That doesn't mean *you* built them. Before Thursday, write down which of these you touched yourself (built, changed, debugged, or only saw). Say "I" only for that list. If you only saw it, say "the project used GitHub Actions with OIDC; I worked with the deploy side through Argo CD". Your resume still says you haven't used Trivy, so don't flip that in the interview unless you actually ran it there.
+
+**Facts (from the project's own diagrams and repos on your laptop, read 14 Dec):**
+
+| Layer | What Mixxi runs |
+|---|---|
+| Product | A GenAI music/video platform: a mobile app and creator tools, plus a live competition show with voting and leaderboards |
+| Environments | dev, staging and qa (qa is a namespace on the staging cluster) in a non-prod account in us-west-1; **production in its own account in ap-south-1 (Mumbai)**. One VPC and one **EKS Auto Mode** cluster per environment |
+| Network (prod) | 3 AZs; public, private and **separate pod subnets on a secondary CIDR** (VPC CNI custom networking); a NAT gateway per AZ in prod, one shared NAT in dev and staging; S3 gateway endpoint and ECR interface endpoints so image pulls and S3 traffic skip NAT |
+| Edge | Route 53 + ACM; **CloudFront** serves the web apps from S3 and media via **signed URLs**; one public **ALB** (AWS Load Balancer Controller) with host-based routing; **Cognito** user pools for app users and staff; API Gateway with a VPC link to an internal NLB for one tracker API |
+| Services | ~15 workloads in prod: the core platform API (Python, HPA 3-15) with background workers, the live-show API with WebSockets, and the GenAI video pipeline (Celery workers on Redis, HPA 4-20) that calls hosted AI model APIs |
+| Event bus | **Amazon MSK (Kafka) with IAM auth**; Avro schemas in the Glue Schema Registry; the API publishes through an **outbox** so a request is never lost between the database write and Kafka |
+| Data | RDS MariaDB **Multi-AZ** (daily backups, 7-day point-in-time restore, deletion protection), OpenSearch across 3 AZs, Neptune, S3 with versioning |
+| Secrets / access | **Secrets Manager → External Secrets Operator** → Kubernetes Secrets; DB credentials **rotated by a Lambda**; **EKS Pod Identity** for AWS access; EKS API endpoint private, people come in through **SSO roles** |
+| IaC | **Terragrunt + OpenTofu**: modules in a catalog, one stack per env/region, S3 remote state with `use_lockfile` |
+| CI/CD | **GitHub Actions** builds, assumes an AWS role over **OIDC** (no keys), pushes to **ECR**, commits the new **image digest** to the GitOps repo; **Argo CD ApplicationSet** renders every service through one shared **Helm chart** (`mixxi-service`: Deployment, Service, HPA, ExternalSecret, Ingress) with a values file per service and env |
+| Observability | Grafana Cloud through **Alloy** (OTLP metrics, logs, profiles); dashboards and alerts as code with grafana-operator |
+| Cost | OptScale in dev for cost reporting; your EKS cost −30% story |
+
+**2-minute walkthrough (say it while drawing):**
+
+> "Mixxi is a GenAI music and video platform: users create videos in a mobile app, and there's a live competition show on top.
+>
+> We run one EKS Auto Mode cluster per environment. Dev and staging are in a non-prod account in us-west-1, and production has its own account in Mumbai, across three AZs with a NAT gateway in each. Pods get IPs from separate pod subnets on a secondary CIDR, which **I** implemented to stop IP exhaustion.
+>
+> Users come in through Route 53. Web apps and media come from CloudFront, media through signed URLs. API calls hit one public ALB that routes by host name to two APIs. Cognito handles sign-in.
+>
+> The interesting part is video generation. It's slow and expensive, so it's asynchronous. The API writes the request and publishes it to Kafka on MSK through an outbox. The pipeline picks it up, queues it on Celery workers that call the AI model providers, and sends status back over Kafka. The API never waits on a render.
+>
+> Data is RDS MariaDB Multi-AZ, OpenSearch and S3. Secrets live in Secrets Manager and External Secrets syncs them into the cluster. A Lambda rotates the database password, and pods use Pod Identity, not keys.
+>
+> For delivery, GitHub Actions builds the image, assumes an AWS role over OIDC, pushes to ECR and commits the digest to the GitOps repo. Argo CD rolls it out through one shared Helm chart. All the AWS infrastructure is Terragrunt and OpenTofu. Monitoring goes to Grafana through Alloy."
+
+**Follow-ups on this diagram:**
+
+| Question | Answer |
+|---|---|
+| Why Kafka and not SQS? | Several consumers read the same events (status, notifications, show events), and ordering per key matters. SQS gives one consumer per message; for plain work queues it would be simpler. (Ties straight into chapter 3.) |
+| What's the outbox pattern? | Write the event into a table in the same DB transaction as the business change. A dispatcher then publishes it to Kafka. Without it, a crash between "saved" and "published" loses the request. |
+| Why commit the image digest, not a tag? | A digest is immutable. A tag like `latest` can be moved, so what runs could differ from what was tested. |
+| Why OIDC in GitHub Actions? | No long-lived AWS keys in GitHub. The workflow gets a short-lived token, and the role's trust policy limits which repo and branch can assume it. |
+| Why separate pod subnets? | With the VPC CNI every pod takes a VPC IP. A secondary CIDR gives pods their own large range and keeps node subnets small. Then tell the NodeClass `default` story. |
+| Why a separate prod account? | Blast radius and access: a mistake in non-prod can't touch prod, and IAM/billing stay separate. |
+| Single point of failure? | Answer generally: "a single-pod Redis used as the Celery broker; I'd move it to ElastiCache with Multi-AZ." Don't list a client's security gaps in an interview. |
+| What would you improve? | WAF in front of the ALB and CloudFront, network policies in every environment, cross-Region backup copies. |
+
+**Check before Thursday:** you told me on 27 Nov "2 EKS clusters". The project diagrams show three VPCs: dev, staging (qa runs inside it) and prod. If dev and staging each have their own cluster, the real count is **three**, not two. Settle the number before Thursday and use it every time, because they'll compare it with your resume.
 
 ---
 
