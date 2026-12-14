@@ -1,0 +1,286 @@
+# 14 · What DoveRunner asked before (from your notes): the priority chapter
+
+![Koko Networks: the architecture you draw and explain when they say "draw your last company's setup"](diagrams/dv-13-koko-architecture.drawio.svg)
+
+**Source:** your handwritten notes from people who interviewed there (shared 14 Dec). They list:
+
+1. **Past experience, in first person ("I")**
+2. **Architecture diagram of your past company**
+3. **Fundamentals:** CI/CD, Terraform, **SNS, SQS, Lambda**
+4. **Scenario-based questions**
+5. **GuardDuty**
+6. **Resume-based questions**
+7. **Coding:** the note shows "C" crossed out and **Python** below it. Treat Python as the coding language. If they let you choose, choose Python.
+
+CI/CD ([02](02-cicd-pipelines.md)), Terraform ([06](06-terraform.md)) and scenarios ([12](12-scenarios-and-behavioural.md)) are already covered. This chapter adds what was missing: **the architecture walkthrough, SNS/SQS/Lambda, GuardDuty, Python problems and resume questions**. Read it first, every day until Thursday.
+
+---
+
+## 1. "Past experience in first person" means: say "I", then what you did
+
+They want to hear **your** part. Teams do things; interviewers hire individuals.
+
+| Weak (what you did at NiCE/Kentik) | Strong (what they want) |
+|---|---|
+| "We had Jenkins and then we moved to Argo CD." | "**I** moved our deployments from Jenkins to Argo CD. **I** set up the GitOps repo and changed the Jenkins pipeline to only build and bump the tag. Deploy time went from 10 minutes to 2." |
+| "There was monitoring with Prometheus." | "**I** designed the federated Prometheus setup across our three EKS clusters and **I** built the Grafana dashboards." |
+| "The team migrated to EKS." | "**I** migrated our services from Docker Swarm to EKS, provisioning the clusters with Terraform." |
+
+Rule you already use: **"I" for what you built, "we" for team diagnosis.** Every resume bullet that says "Migrated", "Designed", "Built", "Integrated" is an "I" sentence. Don't downgrade it to "we" out of modesty.
+
+---
+
+## 2. Architecture diagram of your past company (Koko): draw it, then talk for 2 minutes
+
+**Practise on paper or a whiteboard three times before Thursday.** Start drawing from the user and move inward. Say each box as you draw it. The diagram above is the target.
+
+**What's on it, from your resume and what you told me on 27 Nov:**
+
+| Layer | Fact | Source |
+|---|---|---|
+| Clusters | **3 EKS clusters, one per environment (dev, stage, prod)**; resume also names the environments Dev, UAT, Prod-Int, Production during the migration | your 27 Nov facts + resume |
+| Services | **6-7 microservices per cluster, ~100 pods total**, **HPA** on each service | 27 Nov |
+| Data | **Separate RDS per service, each with a read replica** | 27 Nov |
+| IaC | EKS clusters provisioned with **Terraform** | resume |
+| CI | Bitbucket merge → **Jenkins**: image build, lint and tests, **SonarCloud** quality gate | 27 Nov + resume |
+| CD | **Argo CD** (GitOps): Jenkins pushes the image and bumps the tag; deploy **10 → 2 min** | resume |
+| Secrets / access | **AWS Secrets Manager** integrated with Kubernetes; **IAM + IAM Identity Center** for role-based access; port hardening | resume |
+| Monitoring | **Federated Prometheus** across clusters, **Grafana**, **Blackbox Exporter** probing **M-Pesa** and **Africa's Talking** | resume |
+| Ops | EKS upgrades, SSL renewals, RDS backup automation with Jenkins, incident response / RCA, 99.9% uptime | resume |
+| History | Migrated from **Docker Swarm**; images 30-40% smaller | resume |
+
+**Dashed boxes in the diagram = standard EKS pieces I filled in** (Route 53, ALB ingress, NAT gateway, ECR). Before Thursday, check each one against what Koko actually used. If you don't remember, say "I believe it was…" or leave it out. **Don't draw what you can't defend.**
+
+### The 2-minute walkthrough (say it while drawing)
+
+> "Koko is a clean-cooking-fuel company in Kenya; customers pay through mobile money, so payments were the critical path.
+>
+> We ran on AWS with **three EKS clusters, one each for dev, stage and prod**, which **I** provisioned with **Terraform**. Each cluster ran six or seven microservices, about a hundred pods in total, each with an **HPA**. Every service had its **own RDS database with a read replica**, so one service's load couldn't hurt another's.
+>
+> Traffic came in through the load balancer to the services in private subnets. [Say your real ingress setup here.] Secrets came from **AWS Secrets Manager** into the pods, never from Git, and people got access through **IAM Identity Center** roles.
+>
+> For delivery, a merge in Bitbucket triggered **Jenkins**: build the image, lint and test, **SonarCloud** quality gate, push the image. **I** moved the deploy part to **Argo CD**: Jenkins just bumps the image tag in the GitOps repo and Argo CD syncs it, which took deploys from **10 minutes to 2**.
+>
+> For observability, **I** designed **federated Prometheus**: a Prometheus in each cluster and a central one pulling the key series, with **Grafana** on top. **I** also added **Blackbox Exporter** probes on **M-Pesa and Africa's Talking**, the payment and SMS providers we depended on, so we knew within minutes when the problem was theirs and not ours.
+>
+> All of this replaced an older **Docker Swarm** setup that **I** migrated, which also cut infra cost by 20 to 30%."
+
+### Follow-ups they will ask on the diagram (with answers)
+
+| Question | Answer |
+|---|---|
+| Why a separate cluster per environment? | Isolation: a dev mistake or a noisy test can't touch prod; different access rights per cluster; prod upgrades tested on dev first. The cost is more control planes to pay for and upgrade. |
+| Why a database per service? | Microservice ownership: each service owns its schema, failures and load stay contained, migrations don't collide. The cost is more instances; cross-service data goes through APIs, not joins. |
+| What did the read replicas do? | Took read-heavy queries (reports, dashboards) off the primary. Asynchronous, so a tiny lag; writes always go to the primary. They are not the HA mechanism: that's Multi-AZ. |
+| How did pods get DB passwords? | From Secrets Manager via the Kubernetes integration, scoped per service by IAM. |
+| What happens when a node dies? | Pods on it are rescheduled by their ReplicaSets onto other nodes; HPA and multiple replicas keep the service up; the node group/ASG replaces the instance. |
+| How did you upgrade EKS? | Dev → stage → prod; control plane first, then add-ons (VPC CNI, CoreDNS, kube-proxy), then nodes with rolling replacement respecting PDBs; checked deprecated APIs first ([04 §12](04-kubernetes.md#12-eks-upgrades-on-your-resume-directed-eks-upgrades)). |
+| Single point of failure? | Be honest: name one (e.g. a single NAT gateway, if that was the case, or a third-party payment provider) and what you'd do (NAT per AZ; Blackbox alerting + retries/queueing for the provider). Interviewers like this answer. |
+| What would you change now? | Canary deploys with Argo Rollouts; image scanning in Jenkins; Karpenter for node scaling; remote_write to a long-term metrics store. |
+
+### Backup: the One2N / Mixxi architecture (if they ask about your current company)
+
+2 **EKS Auto Mode** clusters, 3-4 services each, HPA, **pod subnets on a secondary VPC CIDR** (pods don't eat node-subnet IPs), deployed through **Argo CD**; the **NodeClass named `default`** collided with Auto Mode's built-in NodeClass so Argo CD and Auto Mode overwrote each other: **I** implemented the fix (env-specific NodeClass names). Plus **QuickSight + CUR** FinOps dashboards and **EKS cost −30%** (gp3, Graviton, telemetry pods in one AZ).
+
+---
+
+## 3. SNS, SQS and Lambda: fundamentals they asked
+
+![SNS fan-out to SQS queues, Lambda consuming with a DLQ, and GuardDuty findings routed through EventBridge](diagrams/dv-14-sns-sqs-lambda-guardduty.drawio.svg)
+
+All facts below match your SAA sheets ([12 Integration & Messaging](../../aws/12-integration-messaging.md), [14 Serverless](../../aws/14-serverless.md)), which were checked against the AWS docs.
+
+### 3.1 SQS (queue: one message, one consumer)
+
+| Fact | Value |
+|---|---|
+| Model | **Pull**: consumers poll; a message is processed by **one** consumer, then **deleted** by it |
+| Standard queue | Nearly unlimited throughput, **at-least-once** delivery (duplicates possible), **best-effort ordering** |
+| FIFO queue | Strict order **within a message group**, exactly-once processing (5-minute deduplication window), name ends in `.fifo`; **300 msg/s** per API action, **3,000 with batching**; high-throughput mode is much higher |
+| Message size | **1 MiB max** now (old limit was 256 KB); bigger → Extended Client Library stores the body in S3 |
+| Retention | **4 days default, 1 minute to 14 days** |
+| Visibility timeout | **30 s default (0 s to 12 h)**: after a consumer receives a message, it's hidden for that long. Not deleted in time → it reappears → **processed twice**. Set it longer than the processing time; extend with `ChangeMessageVisibility` |
+| Long polling | `WaitTimeSeconds` **1-20 s**: wait for messages instead of returning empty → fewer API calls, lower cost and latency |
+| Dead-letter queue | After **`maxReceiveCount`** failed receives, the message moves to the DLQ, so a "poison" message stops blocking; same account, Region and type; alarm on DLQ depth; **redrive** back after fixing |
+| Delay queue | Delay delivery 0-15 min |
+| Scaling consumers | Scale workers on **queue depth** (`ApproximateNumberOfMessagesVisible`) or age of oldest message: ASG target tracking on backlog per instance, or **KEDA** on Kubernetes |
+| Security | HTTPS in flight, SSE (SQS-managed or KMS) at rest, IAM + queue access policy (e.g. allow an SNS topic or S3 to send) |
+
+**Why use a queue at all?** Decoupling: the producer doesn't wait for or depend on the consumer. A spike (1,000 sealing jobs instead of 10) waits in the queue instead of overloading the workers; if workers are down, nothing is lost; each side scales on its own.
+
+### 3.2 SNS (topic: one message, many subscribers)
+
+| Fact | Value |
+|---|---|
+| Model | **Push / pub-sub**: publish once to a topic, **every subscriber** gets a copy |
+| Subscribers | SQS, Lambda, HTTP(S) endpoints, email, SMS, mobile push, Data Firehose |
+| Scale | Up to 12,500,000 subscriptions per standard topic; 100,000 standard topics per account |
+| **Message filtering** | A **filter policy on a subscription** (JSON on message attributes or body) so a subscriber only receives what it wants. Filtering is an **SNS** feature, not SQS |
+| FIFO topics | Ordering + deduplication; can deliver to SQS FIFO queues |
+| No persistence | SNS doesn't store messages for later; if a subscriber is down, delivery is retried, then lost unless a DLQ is set on the subscription. That's why **SNS + SQS** fan-out is common |
+
+### 3.3 Fan-out: SNS + SQS (the classic question)
+
+"Order placed" must reach billing, shipping and analytics independently → **publish once to SNS, subscribe three SQS queues**. Each queue buffers for its own consumer; adding a fourth consumer = add a queue, no producer change; one slow consumer doesn't affect the others. Needed: each queue's **access policy** must allow the topic to send. Also how you send **one S3 event to many consumers** (S3 allows one destination per event type/prefix combination; SNS fans it out).
+
+| | SQS | SNS | EventBridge |
+|---|---|---|---|
+| Pattern | Queue, pull | Pub/sub, push | Event bus with rules |
+| Consumers per message | One | All subscribers | All matching rules' targets |
+| Stores messages | Yes, up to 14 days | No | No (archive/replay optional) |
+| Routing | None | Filter policies | Rich content-based rules, schedules, SaaS sources |
+| Typical use | Work queue, buffer | Notifications, fan-out | AWS service events (GuardDuty findings!), app events |
+
+### 3.4 Lambda
+
+| Fact | Value |
+|---|---|
+| What | Run a function on an event, no servers; pay per request + GB-second (1 ms billing) |
+| Memory | **128 MB to 10,240 MB**; CPU scales with memory |
+| Timeout | **15 minutes is the classic answer**; the docs now allow **30 minutes**. Say "15 classically, AWS raised it to 30". Longer jobs → ECS/Fargate, Batch, Step Functions |
+| /tmp | 512 MB to 10 GB |
+| Concurrency | **1,000 per Region by default** (shared by all functions; raisable). **Reserved concurrency** = cap and guarantee for one function. **Provisioned concurrency** = pre-warmed instances, no cold start |
+| Cold start | New execution environment: download code, start runtime, run init code. Fixes: provisioned concurrency, smaller packages, init outside the handler, SnapStart (Java free) |
+| Invocation types | **Synchronous** (API Gateway, ALB, SDK): caller waits; throttled → 429. **Asynchronous** (S3, SNS, EventBridge): Lambda queues it, **retries function errors 2 times**, keeps trying throttles up to 6 h, then **DLQ or on-failure destination**. **Event source mapping / polling** (SQS, Kinesis, DynamoDB Streams): Lambda polls the source and calls the function with a **batch** |
+| SQS → Lambda | Lambda deletes the batch only if the function succeeds. One bad message would make the whole batch retry → turn on **ReportBatchItemFailures** and return only the failed message IDs (see code below). Visibility timeout on the queue should be ≥ 6× the function timeout (AWS guidance) [Likely] |
+| In a VPC | Needed to reach RDS/private resources; uses ENIs in your subnets; internet via NAT. Many concurrent Lambdas → many DB connections → **RDS Proxy** |
+| IAM | **Execution role** = what the function may call; **resource policy** = who may invoke it |
+
+### 3.5 Code: SQS-triggered Lambda with partial batch failures (tested)
+
+[labs/python/sqs_lambda_handler.py](labs/python/sqs_lambda_handler.py), test passes (`pytest -q`):
+
+```python
+def handler(event, context):
+    failures = []
+    for record in event["Records"]:                    # one record per SQS message
+        try:
+            job = json.loads(record["body"])
+            log.info(process(job))
+        except Exception as err:                       # one bad message must not fail the whole batch
+            log.error("message %s failed: %s", record["messageId"], err)
+            failures.append({"itemIdentifier": record["messageId"]})
+    return {"batchItemFailures": failures}             # empty list = every message succeeded
+```
+
+| Line | Meaning | Without it |
+|---|---|---|
+| `event["Records"]` | Lambda passes up to `BatchSize` SQS messages in one call | |
+| `json.loads(record["body"])` | The message body is a string; parse it | |
+| `try / except` per record | Isolates failures | One exception fails the whole batch: **all** messages return to the queue and are reprocessed (duplicates), and a poison message blocks the batch until the DLQ |
+| `batchItemFailures` | Tells Lambda which message IDs failed; the rest are deleted | With ReportBatchItemFailures off, this return value is ignored |
+| `log.error(...)` | Goes to CloudWatch Logs | Silent failures |
+
+Test result: messages m2 (missing field) and m3 (not JSON) are reported; m1 succeeds.
+
+### 3.6 Likely SNS/SQS/Lambda questions
+
+- **SQS vs SNS?** Queue (pull, one consumer, stored) vs topic (push, all subscribers, not stored). Combine for fan-out.
+- **How do you avoid processing a message twice?** Visibility timeout longer than processing time; delete after success; **make consumers idempotent** (standard queues are at-least-once anyway); FIFO for exactly-once processing within the dedup window.
+- **Messages are piling up in the queue.** Consumers too slow or failing: check consumer errors/logs, DLQ, scale consumers on queue depth, batch size, downstream bottleneck (DB).
+- **Lambda is throttled.** Account concurrency used up by another function → reserved concurrency for the critical one, raise the limit, SQS in front to buffer.
+- **Lambda timing out talking to RDS.** In the VPC? SG allows it? Too many connections → RDS Proxy; timeout too short.
+- **When not Lambda?** Long-running (> 15/30 min), heavy CPU/GPU, steady high traffic (containers cheaper), needs local state.
+
+---
+
+## 4. GuardDuty (they asked it specifically)
+
+| Topic | Answer |
+|---|---|
+| What | **Managed threat detection.** Watches your accounts for malicious or unusual activity using **machine learning, anomaly detection and threat-intelligence feeds** (known bad IPs/domains). Produces **findings** with a severity |
+| Setup | **One click per Region**, 30-day free trial, **no agents and no logs to enable yourself**: it reads its own copy of the sources |
+| Foundational sources | **CloudTrail management events** (unusual API calls, e.g. disabling logging, calls from a Tor exit node), **VPC Flow Logs** (unusual internal traffic, talking to known-bad IPs, port scans), **DNS logs** (e.g. data exfiltration encoded in DNS queries, mining-pool domains) |
+| Protection plans (optional) | **S3 Protection** (S3 data events), **EKS Protection** (EKS audit logs), **Runtime Monitoring** (agent on EC2/EKS/ECS: process, file, network events), **Malware Protection** for EC2 / S3 / AWS Backup, **RDS Protection** (login anomalies), **Lambda Protection** (network activity), AI Protection |
+| Example findings | `CryptoCurrency:EC2/BitcoinTool.B` (instance talks to mining pools), `UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration` (instance-role credentials used from outside AWS), `Recon:EC2/PortProbeUnprotectedPort`, `Trojan:EC2/DNSDataExfiltration` [Likely: names from the GuardDuty finding-type list; know the first one for sure] |
+| Extended Threat Detection | Correlates several findings into one **attack sequence**; on by default at no extra cost |
+| Multi-account | Delegated administrator account in AWS Organizations sees all member accounts' findings; auto-enable for new accounts |
+| What it does **not** do | It **detects, it doesn't block**. Remediation is yours: **EventBridge rule on findings → SNS (alert on-call) / Lambda (auto-remediate)**. Also send findings to **Security Hub** |
+| vs Inspector vs Macie | **GuardDuty** = threats/behaviour from logs. **Inspector** = vulnerabilities (CVEs) in EC2, ECR images, Lambda. **Macie** = sensitive data (PII) in S3 |
+
+### Scenario: "GuardDuty reports crypto mining on an EC2 instance (or an EKS node). What do you do?"
+
+1. **Contain, don't destroy:** swap the instance's security group to an **isolation SG** (no inbound/outbound), or cordon/drain and isolate the node; for EKS, also look at which pod caused it.
+2. **Preserve evidence:** **snapshot the EBS volume**, capture memory if you can, keep the instance (don't terminate yet).
+3. **Rotate credentials** the instance/role could reach (`UnauthorizedAccess…CredentialExfiltration` = the role's temporary keys were stolen: revoke sessions on the role).
+4. **Find the entry point:** CloudTrail (who launched it, what API calls the role made), Inspector (unpatched CVE?), open security group (SSH to 0.0.0.0/0?), a compromised container image.
+5. **Recover:** rebuild from a clean AMI/image, patch, close the hole.
+6. **Automate next time:** EventBridge rule on that finding type → Lambda that applies the isolation SG and snapshots the volume, → SNS to page the on-call.
+
+EventBridge rule pattern for high-severity findings:
+```json
+{
+  "source": ["aws.guardduty"],
+  "detail-type": ["GuardDuty Finding"],
+  "detail": { "severity": [{ "numeric": [">=", 7] }] }
+}
+```
+- `source` / `detail-type`: match GuardDuty findings only.
+- `"numeric": [">=", 7]`: GuardDuty severity is a number; 7.0-8.9 is High (9.0+ Critical in newer versions) [Likely]. Without the filter, every low-severity finding would page someone.
+
+**How to talk about it honestly:** GuardDuty isn't on your resume. Say: "I haven't run GuardDuty in production; I know how it works and how I'd wire it: enable it org-wide with a delegated admin account, route high-severity findings through EventBridge to SNS and a remediation Lambda, and send everything to Security Hub."
+
+---
+
+## 5. Python coding (the language your note points to)
+
+Your resume says Python (basic). The safe strategy: **say the approach first, write simple correct code, test it with one example out loud.** 12 classic problems are solved and tested in [labs/python/interview_problems.py](labs/python/interview_problems.py) (`pytest -q` → passed).
+
+| Problem | Core idea | One line to remember |
+|---|---|---|
+| Reverse a string | slicing | `s[::-1]` |
+| Palindrome (ignore case/punctuation) | clean then compare | `c = [x.lower() for x in s if x.isalnum()]; c == c[::-1]` |
+| Reverse the words | split + join | `" ".join(s.split()[::-1])` |
+| Character frequency | Counter | `Counter(s).most_common()` |
+| Find duplicates | Counter, O(n) | items with count > 1 (not `list.count` in a loop: O(n²)) |
+| Two sum | dict value → index | `if target - n in seen: return seen[target-n], i` |
+| Anagrams | compare Counters | `Counter(a) == Counter(b)` |
+| FizzBuzz | check 15 first | `i % 15 == 0` before `% 3` and `% 5` |
+| Flatten a nested list | recursion | `if isinstance(x, list): flat.extend(flatten(x))` |
+| Second largest | set + sort | `sorted(set(nums))[-2]` |
+| Group log lines by status | defaultdict(list) | `groups[parts[8]].append(parts[6])` |
+| Merge config dicts | unpacking | `{**defaults, **overrides}` |
+
+**DevOps-flavoured ones** (already in [08](08-python-and-go.md)): parse a log and count status codes, boto3 with a paginator, retry with backoff, health check with timeout and exit code; plus the SQS Lambda handler above.
+
+**How to behave in live coding:**
+1. Repeat the problem and ask one clarifying question (input format? empty input?).
+2. Say the approach and its complexity ("one pass with a dictionary, O(n)").
+3. Write it. Name variables clearly.
+4. Walk through one example by hand. Mention an edge case (empty list, duplicates).
+5. If stuck: say what you're trying. Silence is the worst signal.
+
+---
+
+## 6. Resume-based questions: every bullet will be poked
+
+For each bullet, the question they'll ask and where the answer is.
+
+| Resume bullet | Likely question | Answer in |
+|---|---|---|
+| EKS Auto Mode with pod subnets on a secondary CIDR | Why a secondary CIDR? What is Auto Mode vs managed node groups? | §2 backup, [04 §7](04-kubernetes.md#7-scaling-nodes-cluster-autoscaler-vs-karpenter-vs-eks-auto-mode) |
+| NodeClass conflict fix | What was the symptom, root cause, fix? | [02 §6](02-cicd-pipelines.md#6-argo-cd--gitops-in-depth) |
+| Prometheus + Grafana stack (One2N) | What did you monitor, which alerts? | [09](09-observability.md) |
+| QuickSight + CUR dashboards | How does CUR get to QuickSight? | "CUR delivered to S3 → (Athena/Glue) → QuickSight dataset → dashboards by service/tag" |
+| EKS cost −30% (gp3, Graviton, AZ co-location) | Why is gp3 cheaper? What broke with Graviton? Why does AZ matter? | [05 §7](05-aws-cloud.md#7-cost-you-have-strong-numbers-here-use-them) |
+| Swarm → EKS migration | Why migrate? How without downtime? | [03 §6](03-docker.md#6-docker-swarm--kubernetes-your-migration-be-ready-for-why), [04 Q11](04-kubernetes.md#13-likely-questions-with-model-answers) |
+| Multi-environment deployments, 20-30% saving | How did you right-size? | Requests/limits from real usage (metrics), fewer over-provisioned nodes |
+| EKS with Terraform | Show me the module structure; state; how upgrades go through Terraform | [06](06-terraform.md) |
+| Images 30-40% smaller | How? | [03 §3](03-docker.md#3-how-you-cut-image-size-by-30-40-your-story-with-the-technique-list) |
+| Jenkins → Argo CD, 10 → 2 min | Why faster? Rollback? Secrets? | [02 §3.3](02-cicd-pipelines.md#33-your-koko-story-told-properly-memorise-the-structure) |
+| RDS backups via Jenkins | What exactly did the job do? How do you test restore? | [05 §6](05-aws-cloud.md#6-high-availability-and-dr-multi-region-thinking) |
+| Federated Prometheus | How does federation work? Limits? | [09 §2](09-observability.md#2-prometheus-architecture) |
+| Blackbox on M-Pesa / Africa's Talking | What did you probe, how did alerts work? | [09 §7](09-observability.md#7-blackbox-exporter-your-best-story-tell-it-with-detail) |
+| MTTD reduced | What is MTTD, how did you measure it? | [09 §6](09-observability.md#6-sli-slo-error-budget-connect-to-their-9995-claim) |
+| Secrets Manager + K8s, port hardening, IAM Identity Center | How do pods get secrets? What did hardening mean? | [10 §3](10-devsecops-and-security.md#3-secrets-management), [10 Q7](10-devsecops-and-security.md#8-likely-questions-with-model-answers) |
+| SonarCloud | Where in the pipeline, what's a quality gate? | [02 §3.2](02-cicd-pipelines.md#32-a-jenkinsfile-you-can-write-from-memory) |
+| EKS upgrades, SSL renewals | Upgrade steps? An SSL incident? | [04 §12](04-kubernetes.md#12-eks-upgrades-on-your-resume-directed-eks-upgrades), [12 B1](12-scenarios-and-behavioural.md#part-b-behavioural-questions-star-with-your-real-stories) |
+| Incident response, RCA, 99.9% uptime | Tell me about an incident; what's in an RCA? | [12](12-scenarios-and-behavioural.md) |
+| Terraform at Perfios (EC2, RDS, R53, ELB, ASG, VPC) | Write a VPC; count vs for_each; state locking | [06](06-terraform.md) |
+| Ansible 2 h → 20 min | What did the playbook do? Idempotency? | "Playbook installed Java/Nginx, applied hardening, configured users; idempotent modules (apt, template, service) so re-runs are safe; ran against an inventory of new EC2s" (say only steps you did) |
+| GitLab CI at Perfios | Stages? cache vs artifacts? | [02 §4](02-cicd-pipelines.md#4-gitlab-ci-you-used-it-at-perfios) |
+| Nagios + Prometheus at Perfios | Why both? | Nagios for host/service checks (up/down), Prometheus for metrics and trends |
+| Python (basic), MTA Python certificate | Live coding | §5 above |
+| SAA (in preparation) | When is the exam? | Have one honest sentence ready |
+
+**Rule:** if a bullet says a number, know how you measured it. If you can't explain a bullet for 2 minutes, practise it today.

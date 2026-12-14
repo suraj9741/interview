@@ -20,8 +20,11 @@ Applied 9 Dec through Uplers (Ruhi Saiyed); company confirmed as **DoveRunner** 
 
 ## Files (read in this order)
 
+**Start with 14.** Suraj's notes from people who sat this round (14 Dec) say they asked: past experience in the first person, an architecture diagram of your past company, CI/CD, Terraform, SNS/SQS/Lambda, scenarios, GuardDuty, resume questions and Python coding. Chapter 14 covers those directly; the other chapters go deeper.
+
 | # | File | What's inside | Time |
 |---|---|---|---|
+| 14 | [What they asked](14-what-they-asked.md) | Their past questions, "I" vs "we", **Koko architecture to draw + 2-minute walkthrough**, SNS/SQS/Lambda (fan-out, DLQ, partial batch failures, tested handler), GuardDuty (sources, crypto-mining scenario, EventBridge routing), 12 Python problems (tested), resume bullet → question table | 1.5 h |
 | 01 | [Company, role and pitch](01-company-role-and-pitch.md) | DoveRunner facts with sources, how their sealing CLI works, likely infra, JD map, gap wording, 90-second intro, why DoveRunner, questions to ask | 45 min |
 | 02 | [CI/CD pipelines](02-cicd-pipelines.md) | Stages, Jenkins (architecture + Jenkinsfile), GitLab CI (+ cache vs artifacts), GitHub Actions mapping + OIDC workflow, pinning actions (Trivy 2026 compromise), Argo CD, deployment strategies, mobile/SDK pipelines, 12 Q&A | 2 h |
 | 03 | [Docker](03-docker.md) | Namespaces/cgroups, a production Dockerfile line by line, CMD vs ENTRYPOINT, your 30-40% story, Go distroless build, commands + exit codes, Swarm → EKS, 8 Q&A | 1 h |
@@ -36,26 +39,24 @@ Applied 9 Dec through Uplers (Ruhi Saiyed); company confirmed as **DoveRunner** 
 | 12 | [Scenarios and behavioural](12-scenarios-and-behavioural.md) | The 5-step method, 12 technical scenarios, 10 STAR answers from your projects, phrases that help | 1.5 h |
 | 13 | [Last-night revision](13-last-night-revision.md) | One page: your numbers, definitions, flags, gap lines | 15 min |
 
-**Labs (all run and checked on 12 Dec 2026):** [labs/bash/](labs/bash/) (4 scripts + sample log; shellcheck clean), [labs/python/](labs/python/) (log report, boto3 snapshot cleaner + passing unit test), [labs/go/](labs/go/) (concurrent health checker; `go vet` clean), [labs/terraform/](labs/terraform/) (two-region VPC module; `terraform validate` + `fmt -check` pass).
+**Labs (all run and checked on 12 Dec 2026):** [labs/bash/](labs/bash/) (4 scripts + sample log; shellcheck clean), [labs/python/](labs/python/) (log report, boto3 snapshot cleaner, 12 interview problems, SQS Lambda handler; all unit tests pass, the last two added 14 Dec), [labs/go/](labs/go/) (concurrent health checker; `go vet` clean), [labs/terraform/](labs/terraform/) (two-region VPC module; `terraform validate` + `fmt -check` pass).
 
-## Study plan: Saturday to Thursday
+## Study plan: Monday evening to Thursday (redone 14 Dec)
 
-The interview time isn't known yet; adjust the last day when you hear.
+Nothing was read before Monday, so the plan restarts Monday 6 PM, and chapter 14 (their past questions) leads every day. The interview time isn't known yet; adjust Thursday when you hear.
 
-| Day | Morning (2.5 h) | Evening (2.5 h) | Say out loud (30 min) |
-|---|---|---|---|
-| **Sat 12** | 01 company + pitch, 02 CI/CD §1-4 | 02 §5-10 | Intro (90 s) ×5, Koko Argo CD story ×3 |
-| **Sun 13** | 04 Kubernetes §1-7 | 04 §8-13, 03 Docker | Pod startup ×3, probes, CrashLoopBackOff table |
-| **Mon 14** | 07 Bash (type every command in your playground `~/Documents/study/inter-view`) | 08 Python + Go (run the labs) | Explain `log_report.sh` line by line |
-| **Tue 15** | 05 AWS, 06 Terraform (rewrite the VPC module from memory) | 09 Observability | Federation + Blackbox stories, 5 PromQL queries |
-| **Wed 16** | 10 Security, 11 Linux/networking | 12 Scenarios (answer each before reading) | 13 revision sheet; sleep by 11 PM |
-| **Thu 17** | 13 once, intro once, two questions for them | Interview | |
+| Day | Main blocks | Say / draw out loud |
+|---|---|---|
+| **Mon 14, 6-10:30 PM** | 14 §1-2 Koko architecture, 01 pitch, 02 CI/CD §1-3 and 6 | Draw Koko ×3 (4 by bedtime), intro ×5, Argo CD story ×3 |
+| **Tue 15, 9 AM-9:30 PM** | 14 §3 SNS/SQS/Lambda (type the handler), 06 Terraform §1-4 and 8, 14 §5 + 08 Python (6 problems from blank), 04 K8s core, 02 rest + 03 Docker, 07 Bash | Fan-out + DLQ, Koko drawing |
+| **Wed 16, 9 AM-10 PM** | 14 §4 GuardDuty + 10 Security, 12 Scenarios (answer before reading), 14 §6 resume questions, Python other 6, 05 AWS, 09 Observability stories | 13 revision sheet; final Koko drawing; sleep by 11 PM |
+| **Thu 17** | 13 once, intro once, Koko once, two questions for them | Interview |
 
-If you have less time, the priority order is **01 → 04 → 02 → 07 → 12 → 09 → 05**. Those cover the JD lines they listed first and your known weak spots.
+If you run late, skip in this order: Go part of 08, 11 Linux/networking, 03 beyond multi-stage, 10 §6-7. **Never skip chapter 14** or saying answers out loud.
 
 ## Diagrams
 
-All 12 diagrams live in [diagrams/](diagrams/) (draw.io `.drawio.svg`, editable in draw.io, generated by `tools/diagrams_doverunner.py`).
+All 14 diagrams live in [diagrams/](diagrams/) (draw.io `.drawio.svg`, editable in draw.io, generated by `tools/diagrams_doverunner.py`).
 
 ## Sources
 

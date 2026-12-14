@@ -344,8 +344,87 @@ def incident_flow():
     return d
 
 
+def koko_architecture():
+    d = Diagram("dv-13-koko-architecture", 1260, 800, "Koko Networks (my last full-time SRE role): the setup I draw when asked for a past-company architecture")
+    node(d, "usr", 40, 70, "users", "Customers + agents\n(pay with M-Pesa)", w=150)
+    d.group("std", 210, 40, 640, 130, "Standard EKS pieces I filled in (dashed = confirm before Thursday)", "white", dashed=True, size=11)
+    node(d, "r53", 240, 76, "route53", "Route 53", w=110)
+    node(d, "alb", 390, 76, "alb", "ALB ingress", w=110)
+    node(d, "nat", 540, 76, "nat-gateway", "NAT gateway\n(egress to M-Pesa)", w=140)
+    node(d, "ecr", 700, 76, "ecr", "ECR images", w=120)
+    d.edge("usr", "r53"); d.edge("r53", "alb")
+    d.group("aws", 20, 196, 830, 330, "AWS: everything provisioned with Terraform (I)", "aws-gen", aws=True, size=12)
+    for k, (x, env) in enumerate([(36, "prod"), (310, "stage"), (584, "dev")]):
+        d.group(f"c{k}", x, 232, 254, 276, f"EKS cluster: {env}", "white", aws=True, icon="eks", size=12)
+        row(d, f"svc{k}", x + 12, 270, 230, "eks", "6-7 microservices\nHPA on each", h=46)
+        row(d, f"db{k}", x + 12, 326, 230, "rds", "RDS per service\n+ read replica", h=46)
+        row(d, f"pm{k}", x + 12, 382, 230, "prometheus", "Prometheus (local)", h=46)
+        row(d, f"sec{k}", x + 12, 438, 230, "secrets-manager", "Secrets Manager → pods", h=46)
+    d.edge("alb", "c0", dashed=True)
+    d.text("pods", 36, 512, 800, 14, "~100 pods across the three clusters · migrated from Docker Swarm (I) · images 30-40% smaller", size=10)
+    d.group("obs", 870, 40, 370, 300, "Observability (I designed)", "aws-mgmt", aws=True, size=12)
+    row(d, "cen", 886, 78, 340, "prometheus", "Central Prometheus\n(/federate from each cluster)", h=46)
+    row(d, "gra", 886, 134, 340, "grafana", "Grafana: one view, all envs", h=46)
+    row(d, "bb", 886, 190, 340, "cw-synthetics", "Blackbox Exporter probes", h=46)
+    row(d, "ext", 886, 246, 340, "client", "M-Pesa · Africa's Talking\n(payment + SMS providers)", h=46)
+    d.edge("bb", "ext"); d.edge("cen", "gra")
+    d.edge("c2", "cen", "federate\n(all 3)", dashed=True, points=[(860, 405), (860, 101)])
+    d.group("acc", 870, 360, 370, 166, "Access + security", "aws-security", aws=True, size=12)
+    row(d, "idc", 886, 396, 340, "identity-center", "IAM Identity Center\nrole-based access", h=46)
+    row(d, "hard", 886, 452, 340, "iam-role", "IAM roles · port hardening\nSSL renewals", h=46)
+    d.group("ci", 20, 546, 1220, 170, "CI/CD: Bitbucket → Jenkins → Argo CD (deploy 10 min → 2 min, I)", "aws-appint", aws=True, size=12)
+    node(d, "bit", 50, 590, "git-repo", "Bitbucket\nmerge to main", w=130)
+    node(d, "jen", 250, 590, "cli", "Jenkins: build image\nlint + unit tests", w=160)
+    node(d, "son", 470, 590, "inspector", "SonarCloud\nquality gate", w=130)
+    node(d, "push", 670, 590, "ecr", "Push image\n(tag = commit)", w=130)
+    node(d, "ops", 870, 590, "git-repo", "GitOps repo\nJenkins bumps tag", w=140)
+    node(d, "argo", 1080, 590, "k8s-api", "Argo CD\nsyncs clusters", w=130)
+    for a, b in [("bit", "jen"), ("jen", "son"), ("son", "push"), ("push", "ops"), ("ops", "argo")]:
+        d.edge(a, b)
+    d.edge("argo", "c2", "sync", points=[(1102, 536), (711, 536)])
+    d.text("cap", 20, 728, 1220, 66, "Say it in this order: users → edge → clusters → data → secrets/access → CI/CD → monitoring. Use \"I\" for what you built\n"
+           "(Terraform clusters, Swarm → EKS, Argo CD, federated Prometheus, Blackbox) and \"we\" for team work. Before Thursday: replace every dashed\n"
+           "box with what Koko really used (ingress, NAT, registry), or leave it out. Don't draw what you can't defend.", size=11)
+    return d
+
+
+def sns_sqs_lambda_guardduty():
+    d = Diagram("dv-14-sns-sqs-lambda-guardduty", 1220, 700, "Two asked topics on one page: SNS fan-out to SQS + Lambda, and GuardDuty findings routed by EventBridge")
+    d.group("fan", 20, 48, 1180, 300, "Fan-out: publish once, every queue gets its own copy", "aws-appint", aws=True, size=12)
+    node(d, "app", 50, 150, "ec2", "Order service\npublishes once", w=130)
+    node(d, "sns", 250, 150, "sns", "SNS topic\norder-placed\n(filter policies)", w=140)
+    for i, (q, c, ic, lab) in enumerate([("q1", "l1", "lambda", "Lambda: billing\nbatch 10, partial failures"),
+                                           ("q2", "l2", "eks", "Shipping workers\n(scale on queue depth)"),
+                                           ("q3", "l3", "lambda", "Lambda: analytics")]):
+        y = 84 + i * 84
+        node(d, q, 500, y, "sqs", f"SQS queue {i + 1}\nvisibility > fn timeout", w=170)
+        node(d, c, 760, y, ic, lab, w=190)
+        d.edge("sns", q); d.edge(q, c, "poll")
+    node(d, "dlq", 1040, 84, "sqs-queue", "DLQ\nmaxReceiveCount 3-5", w=150)
+    d.edge("q1", "dlq", "after N receives", dashed=True, points=[(585, 70), (1115, 70)])
+    d.group("gd", 20, 368, 1180, 230, "GuardDuty: detect → route → act (no agents to run; you enable it per account and Region)", "aws-security", aws=True, size=12)
+    row(d, "src", 36, 404, 250, "cloudtrail", "CloudTrail mgmt events", h=40)
+    row(d, "flw", 36, 450, 250, "vpc", "VPC Flow Logs", h=40)
+    row(d, "dns", 36, 496, 250, "route53", "DNS query logs", h=40)
+    row(d, "plans", 36, 542, 250, "eks", "+ plans: S3, EKS, Runtime,\nRDS, Lambda, Malware", h=46)
+    node(d, "gdn", 370, 470, "guardduty", "GuardDuty\nfindings (severity)", w=150)
+    for s in ["src", "flw", "dns", "plans"]:
+        d.edge(s, "gdn")
+    node(d, "eb", 600, 470, "eventbridge", "EventBridge rule\nseverity >= 7", w=150)
+    d.edge("gdn", "eb")
+    node(d, "t1", 830, 400, "sns", "SNS → on-call\n(Slack / email)", w=150)
+    node(d, "t2", 830, 500, "lambda", "Lambda: isolate\n(swap SG, snapshot)", w=160)
+    node(d, "t3", 1050, 450, "security-hub", "Security Hub\n(all findings)", w=140)
+    d.edge("eb", "t1"); d.edge("eb", "t2"); d.edge("gdn", "t3", dashed=True, points=[(392, 585), (1072, 585)])
+    d.text("cap", 20, 610, 1180, 80, "SQS: message ≤ 1 MiB · retention 4 days default, max 14 · visibility 30 s default (set ~6x the Lambda timeout) · long polling up to 20 s · FIFO 300 msg/s (3,000 batched).\n"
+           "Lambda: 128 MB-10,240 MB · 1,000 concurrent per Region by default · return batchItemFailures so only failed messages retry.\n"
+           "GuardDuty never blocks anything itself: it reports. Blocking/isolating is your EventBridge → Lambda/SSM response.", size=11)
+    return d
+
+
 ALL = [company_and_role, cicd_gitops, docker_multistage, k8s_pod_startup, aws_multi_region, terraform_workflow,
-       bash_pipeline, automation_flow, observability_stack, devsecops_gates, request_path, incident_flow]
+       bash_pipeline, automation_flow, observability_stack, devsecops_gates, request_path, incident_flow,
+       koko_architecture, sns_sqs_lambda_guardduty]
 
 if __name__ == "__main__":
     force = "--force" in sys.argv

@@ -16,6 +16,19 @@ One page of facts you must not fumble. Read it once Wednesday evening and once T
 | **2 Auto Mode clusters, 3-4 services each** | One2N Mixxi, pod subnets on secondary CIDR, Argo CD |
 | **6+ yrs total, 5.7 in DevOps/SRE** | Exact v2 resume wording |
 
+## What they asked before (from your notes, 14 Dec) → your one-line answer
+
+| Asked | Say |
+|---|---|
+| Past experience | "I" for what you built (Terraform clusters, Swarm → EKS, Argo CD, federated Prometheus, Blackbox); "we" for team diagnosis |
+| Architecture of past company | Draw Koko: users → edge → 3 EKS (dev/stage/prod) → RDS per service + replica → Secrets Manager / Identity Center → Bitbucket → Jenkins → SonarCloud → Argo CD → Prometheus federation + Grafana + Blackbox. Only draw what you can defend |
+| SNS vs SQS | SNS pushes one message to every subscriber; SQS holds it until one consumer deletes it. Fan-out = SNS → many SQS queues |
+| SQS + Lambda | Visibility timeout ≥ 6× function timeout; DLQ after maxReceiveCount; return `batchItemFailures` so only failed messages retry |
+| Lambda limits | 128 MB-10,240 MB; 1,000 concurrent per Region default; timeout "15 min classic, docs now say up to 30" |
+| GuardDuty | Reads CloudTrail, VPC Flow Logs, DNS logs (+ S3/EKS/Runtime/RDS/Lambda/Malware plans); only reports. Act via EventBridge (severity ≥ 7) → SNS / Lambda isolate. "I haven't run it in production" |
+| Terraform | Remote state in S3 with `use_lockfile`; for_each over count; plan in CI, apply after approval |
+| Python | Dict counting, sort by value, split/strip, file reading; talk while typing, test with one small input |
+
 ## DoveRunner in 4 lines
 1. INKA Entworks + AppSealing + PallyCon → DoveRunner, 17 Mar 2025. CEO James Ahn.
 2. Mobile App Security (anti-tamper, RASP, no-code) + Content Security (Multi-DRM, watermarking).
