@@ -349,7 +349,7 @@ def koko_architecture():
     node(d, "usr", 40, 70, "users", "Customers + agents\n(pay with M-Pesa)", w=150)
     d.group("ing", 200, 40, 380, 130, "Entry (confirmed): Kubernetes Ingress → ALB", "aws-gen", aws=True, size=11)
     node(d, "r53", 216, 76, "route53", "DNS: one hostname per service\na.<domain>, b.<domain>", w=180)
-    node(d, "alb", 400, 76, "alb", "ALB: host-based +\npath-based rules", w=170)
+    node(d, "alb", 400, 76, "alb", "One ALB per cluster:\nhost + path rules", w=170)
     d.group("std", 600, 40, 250, 130, "Filled in (dashed = confirm)", "white", dashed=True, size=11)
     node(d, "nat", 610, 76, "nat-gateway", "NAT gateway\n(egress to M-Pesa)", w=120)
     node(d, "ecr", 735, 76, "ecr", "ECR images", w=110)

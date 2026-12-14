@@ -57,7 +57,7 @@ Rule you already use: **"I" for what you built, "we" for team diagnosis.** Every
 >
 > We ran on AWS with **three EKS clusters, one each for dev, stage and prod**, which **I** provisioned with **Terraform**. Each cluster ran six or seven microservices, about a hundred pods in total, each with an **HPA**. Every service had its **own RDS database with a read replica**, so one service's load couldn't hurt another's.
 >
-> Traffic came in through an **Application Load Balancer** that Kubernetes created from our **Ingress** objects. Each service had its **own hostname**, like a.<domain> and b.<domain>, so the ALB routed by **host**, and inside a service we also routed by **path**. The ALB sent requests to the pods in private subnets. Secrets came from **AWS Secrets Manager** into the pods, never from Git, and people got access through **IAM Identity Center** roles.
+> Traffic came in through **one Application Load Balancer per cluster**, which Kubernetes created from our **Ingress** objects. Each service had its **own hostname**, like a.<domain> and b.<domain>, so the ALB routed by **host**, and inside a service we also routed by **path**. The ALB sent requests to the pods in private subnets. Secrets came from **AWS Secrets Manager** into the pods, never from Git, and people got access through **IAM Identity Center** roles.
 >
 > For delivery, a merge in Bitbucket triggered **Jenkins**: build the image, lint and test, **SonarCloud** quality gate, push the image. **I** moved the deploy part to **Argo CD**: Jenkins just bumps the image tag in the GitOps repo and Argo CD syncs it, which took deploys from **10 minutes to 2**.
 >
@@ -67,7 +67,7 @@ Rule you already use: **"I" for what you built, "we" for team diagnosis.** Every
 
 ### How traffic got in at Koko: ALB Ingress with host and path routing
 
-**What you told me (14 Dec):** an ALB, routing through Kubernetes Ingress. Each service has its own DNS name (a.<domain>, b.<domain>), and there's path-based routing too. **Confirm one more thing:** was the controller the **AWS Load Balancer Controller**? It's the standard way an Ingress becomes an ALB on EKS. Was DNS in Route 53?
+**What you told me (14 Dec):** one ALB per cluster, routing through Kubernetes Ingress. Each service has its own DNS name (a.<domain>, b.<domain>), and there's path-based routing too. **Confirm one more thing:** was the controller the **AWS Load Balancer Controller**? It's the standard way an Ingress becomes an ALB on EKS. Was DNS in Route 53?
 
 **The request path, step by step:**
 
@@ -81,7 +81,7 @@ Rule you already use: **"I" for what you built, "we" for team diagnosis.** Every
 
 **Who builds the ALB:** the **AWS Load Balancer Controller** runs in the cluster and watches Ingress objects with `ingressClassName: alb`. It creates the ALB, its listeners, rules and target groups, and keeps the target groups in step with the pods. You never click the ALB together in the console.
 
-**One ALB for many services:** by default every Ingress gets its **own ALB**. That costs more and gives you more DNS names to manage. The annotation `alb.ingress.kubernetes.io/group.name` puts several Ingresses into one **IngressGroup**, which shares **one ALB**. Each service keeps its own Ingress file and its own host rule. Ask yourself whether Koko had one ALB per cluster or one per service: that's a likely follow-up.
+**One ALB for many services:** by default every Ingress gets its **own ALB**. That costs more and gives you more DNS names to manage. The annotation `alb.ingress.kubernetes.io/group.name` puts several Ingresses into one **IngressGroup**, which shares **one ALB**. Each service keeps its own Ingress file and its own host rule. **Koko had one ALB per cluster (you, 14 Dec)**: all 6-7 services in a cluster shared it. That only happens in one of two ways: every service's Ingress carried the same `group.name`, or one Ingress listed all the hosts. Find out which, because it's the natural next question.
 
 **Example (one service, host + path rules):**
 
@@ -135,6 +135,7 @@ What each piece does, and what breaks without it:
 | Question | Answer |
 |---|---|
 | ALB or NLB, why ALB? | Layer 7: host/path rules, HTTPS ending with ACM, HTTP health checks, WAF support. An NLB is layer 4 (TCP/UDP), for very high throughput, static IPs or non-HTTP traffic. |
+| One ALB for the whole cluster: why, and any downside? | Why: one load balancer to pay for and watch per environment, one wildcard certificate, one place for access logs and WAF. Downsides: it's a shared blast radius (a bad rule or a misconfigured Ingress in the group affects every service), and quotas apply per ALB (100 rules by default, adjustable), so a big cluster may need to split into two groups. |
 | How did a new service get exposed? | Add an Ingress (in the Helm chart) with its host and paths. The controller adds the rule and target group to the shared ALB, and the DNS record points the new hostname at it. Argo CD applied it like everything else. |
 | Users get 503 on b.<domain>. Where do you look? | The target group of that rule has **no registered targets**. With `target-type: ip`, pods that aren't Ready get deregistered, so a service with no Ready pods gives 503. Check pods Ready (`kubectl get pods`, `describe` for readiness failures), Service selector vs pod labels (`kubectl get endpoints`), and the health-check path. 502 = the target sent a bad response or reset the connection. 504 = the target didn't answer in time. |
 | How do you avoid errors during deploys? | Readiness probes, a `preStop` sleep so the ALB deregisters the pod before it stops, deregistration delay a bit shorter than the shutdown grace period, and PDBs. |
