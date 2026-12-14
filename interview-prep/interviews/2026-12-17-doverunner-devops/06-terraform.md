@@ -2,29 +2,27 @@
 
 ![Terraform workflow: code → init → plan → apply, with remote state and locking](diagrams/dv-06-terraform-workflow.drawio.svg)
 
-**Your evidence:** Perfios: "Designed and systematized AWS infrastructure provisioning using Terraform (EC2, RDS, Route 53, ELB, Auto Scaling, VPC), building modular IaC frameworks" for multi-environment deployments. Koko: "Provisioned and managed Amazon EKS clusters using Terraform." The JD doesn't name Terraform, but "cloud infrastructure" design + maintenance means they will ask.
+**Your evidence.** At Perfios, your resume says you "designed and systematized AWS infrastructure provisioning using Terraform (EC2, RDS, Route 53, ELB, Auto Scaling, VPC), building modular IaC frameworks" for several environments. At Koko, you "provisioned and managed Amazon EKS clusters using Terraform." The job description doesn't name Terraform, but it asks you to design and maintain cloud infrastructure, and their past questions list Terraform. So expect questions.
 
-**Tested code for this note:** [labs/terraform/](labs/terraform/): a reusable VPC module used for **Mumbai and Seoul** with a second provider alias. `terraform validate` and `terraform fmt -check` pass (Terraform 1.14.3, AWS provider 6.75.0, 12 Dec 2026).
+**Tested code for this chapter:** [labs/terraform/](labs/terraform/). It's a reusable VPC module, used once for Mumbai and once for Seoul through a second provider alias. `terraform validate` and `terraform fmt -check` both pass (Terraform 1.14.3, AWS provider 6.75.0, tested 12 Dec 2026).
 
 ---
 
 ## 1. Core concepts
 
-| Concept | Meaning |
-|---|---|
-| **Provider** | Plugin that talks to an API (`hashicorp/aws`). Pin versions: `version = "~> 6.0"` (= ≥ 6.0, < 7.0). |
-| **Resource** | Something Terraform creates and manages (`aws_vpc`). |
-| **Data source** | Something Terraform **reads** but doesn't manage (`data "aws_ami"`, an existing VPC). |
-| **Variable / output / local** | Inputs, exported values, computed helpers. |
-| **Module** | A folder of `.tf` files with inputs/outputs: reuse (one VPC module, many environments/regions). |
-| **State** | `terraform.tfstate`: the mapping between your code and real resource IDs, plus attributes. Terraform compares **code ↔ state ↔ real world** to plan. |
-| **Backend** | Where state lives: local file (dev only) or remote (S3, Terraform Cloud/HCP, GCS, azurerm). |
-| **Lock** | Prevents two `apply`s at once corrupting state. |
-| **Plan** | Diff of what will change: `+` create, `~` update in place, `-/+` **replace** (destroy then create: dangerous for databases), `-` destroy. |
+- **Provider.** A plugin that talks to an API, for example `hashicorp/aws`. Always pin the version. `version = "~> 6.0"` means "6.0 or newer, but below 7.0".
+- **Resource.** Something Terraform creates and manages, for example `aws_vpc`.
+- **Data source.** Something Terraform only **reads** and doesn't manage, for example `data "aws_ami"` or an existing VPC.
+- **Variables, outputs and locals.** Variables are inputs. Outputs are values the code exports. Locals are helper values calculated inside the code.
+- **Module.** A folder of `.tf` files with inputs and outputs. It lets you reuse code, for example one VPC module for many environments and Regions.
+- **State.** The `terraform.tfstate` file. It maps your code to the real resource IDs and stores their attributes. To make a plan, Terraform compares three things: your code, the state, and what really exists.
+- **Backend.** Where the state is stored. A local file is fine only for testing. Teams use a remote backend: S3, Terraform Cloud/HCP, GCS or Azure.
+- **Lock.** Stops two people running `apply` at the same time and corrupting the state.
+- **Plan.** The list of changes Terraform will make. `+` means create. `~` means update in place. `-/+` means **replace**, which deletes the resource and creates a new one; that's dangerous for databases. `-` means delete.
 
 ---
 
-## 2. The workflow and each command's flags
+## 2. The workflow, and what each command and flag does
 
 ```bash
 terraform init                      # download providers + modules, configure backend
@@ -34,18 +32,29 @@ terraform plan -out=tfplan          # compute the diff, save it
 terraform apply tfplan              # apply exactly that saved plan
 ```
 
-| Command / flag | Meaning | Related |
-|---|---|---|
-| `init` | Downloads providers (into `.terraform/`), writes `.terraform.lock.hcl` (provider checksums: **commit it**), configures the backend. Re-run after adding a provider/module or changing backend. | `-upgrade` (allow newer provider versions within constraints), `-backend=false` (skip backend, e.g. for validate in CI), `-reconfigure`, `-migrate-state` |
-| `fmt -recursive` | Canonical formatting in all subfolders. | `-check` (exit non-zero if not formatted: CI gate), `-diff` |
-| `validate` | Checks syntax, references, types. Needs `init` first. Doesn't know if the AMI exists. | |
-| `plan -out=tfplan` | Saves the plan so `apply` does **exactly** what was reviewed. Without `-out`, `apply` re-plans, and the world may have changed in between. | `-target=module.x` (only part: for emergencies, not routine), `-var-file=prod.tfvars`, `-refresh-only` (just detect drift), `-destroy` |
-| `apply tfplan` | Executes the saved plan; no prompt. | `-auto-approve` (no prompt, without a saved plan: only in controlled pipelines), `-replace=aws_instance.web` (force recreate; replaces old `taint`) |
-| `destroy` | Delete everything in this state. | Protect prod with `lifecycle { prevent_destroy = true }` |
-| `state list / show / mv / rm` | Inspect and surgically edit state. `mv` renames/moves an address without recreating; `rm` forgets a resource (doesn't delete it in AWS). | Prefer `moved {}` and `removed {}` blocks in code (reviewed, repeatable) |
-| `import` | Bring an existing resource under management. Modern way: an `import { to = aws_s3_bucket.x  id = "bucket-name" }` block, then `plan -generate-config-out=gen.tf`. | |
-| `output` | Show outputs (`-json` for scripts). | |
-| `workspace` | Several states from the same code (`terraform workspace new stage`). | See §5 for when not to use it |
+**`init`** downloads the providers into `.terraform/`. It writes `.terraform.lock.hcl`, which records the providers' checksums; commit that file to Git. It also sets up the backend. Run it again after adding a provider or module, or changing the backend.
+Related flags: `-upgrade` allows newer provider versions within your limits. `-backend=false` skips the backend, which is useful for `validate` in CI. Also `-reconfigure` and `-migrate-state`.
+
+**`fmt -recursive`** formats every `.tf` file in all subfolders.
+Related flags: `-check` returns an error if anything isn't formatted, so it works as a CI gate. `-diff` shows the changes.
+
+**`validate`** checks syntax, references and types. You must run `init` first. It doesn't call AWS, so it can't tell you whether an AMI exists.
+
+**`plan -out=tfplan`** saves the plan to a file, so `apply` does **exactly** what was reviewed. Without `-out`, `apply` makes a new plan, and things may have changed in between.
+Related flags: `-target=module.x` plans only part of the code; use it in emergencies, not every day. `-var-file=prod.tfvars` loads a variables file. `-refresh-only` only detects drift. `-destroy` plans a full delete.
+
+**`apply tfplan`** runs the saved plan, without asking for confirmation.
+Related flags: `-auto-approve` skips the confirmation without a saved plan; only use it in controlled pipelines. `-replace=aws_instance.web` forces one resource to be recreated (this replaces the old `taint` command).
+
+**`destroy`** deletes everything in this state. Protect production with `lifecycle { prevent_destroy = true }`.
+
+**`state list`, `show`, `mv`, `rm`** let you look at the state and make careful changes. `mv` renames or moves a resource's address without recreating it. `rm` makes Terraform forget a resource, but doesn't delete it in AWS. Prefer `moved {}` and `removed {}` blocks in the code, because they're reviewed and repeatable.
+
+**`import`** brings an existing resource under Terraform's control. The modern way is an `import { to = aws_s3_bucket.x  id = "bucket-name" }` block, then `plan -generate-config-out=gen.tf`.
+
+**`output`** shows the outputs. Add `-json` when a script needs to read them.
+
+**`workspace`** keeps several states for the same code, for example `terraform workspace new stage`. See §5 for when not to use it.
 
 ---
 
@@ -63,11 +72,15 @@ terraform {
 }
 ```
 
-- **Why remote state:** team sharing, one source of truth, not on a laptop, encrypted, versioned.
-- **S3 bucket hygiene:** versioning on (recover a corrupted state), SSE encryption, Block Public Access, tight IAM (state contains **secrets in plain text**: DB passwords, private keys generated by Terraform).
-- **Locking:** `use_lockfile = true` makes Terraform write a `.tflock` object next to the state in S3 using S3 conditional writes. This arrived in **Terraform 1.10**; the old **DynamoDB table lock is deprecated**. [Certain: HashiCorp S3 backend docs] Many existing setups (probably yours at Perfios) still use `dynamodb_table = "terraform-locks"`. Say: "We used S3 with a DynamoDB lock table; newer Terraform does the lock in S3 itself."
-- **Stuck lock** (a run crashed): check nobody is applying, then `terraform force-unlock <LOCK_ID>`.
-- **State per environment and per component** (`network/prod`, `eks/prod`, `network/stage`): small blast radius, faster plans, separate permissions.
+**Why remote state.** The whole team shares it, there's one source of truth, it isn't stuck on someone's laptop, and it's encrypted and versioned.
+
+**Look after the S3 bucket.** Turn on versioning, so you can recover a corrupted state. Turn on encryption (SSE) and Block Public Access. Keep IAM access tight, because the state contains **secrets in plain text**, such as database passwords and private keys that Terraform generated.
+
+**Locking.** `use_lockfile = true` makes Terraform write a `.tflock` file next to the state in S3, using S3 conditional writes. This came in **Terraform 1.10**, and the old DynamoDB lock table is now **deprecated**. [Certain: HashiCorp S3 backend docs] Many existing setups still use `dynamodb_table = "terraform-locks"`, probably including yours at Perfios. Say: "We used S3 with a DynamoDB lock table. Newer Terraform does the locking in S3 itself." (Mixxi's Terragrunt setup already uses `use_lockfile = true`.)
+
+**A stuck lock** happens when a run crashed. First make sure nobody is applying, then run `terraform force-unlock <LOCK_ID>`.
+
+**Separate state per environment and per component**, for example `network/prod`, `eks/prod` and `network/stage`. A mistake then affects less, plans run faster, and you can give different permissions to each.
 
 ---
 
@@ -93,9 +106,11 @@ resource "aws_subnet" "b" {
 }
 ```
 
-**Why for_each wins:** with `count`, removing the first AZ from the list shifts every index, so Terraform wants to **destroy and recreate** subnets 1 and 2. With `for_each`, resources are keyed by AZ name; removing one only destroys that one. Use `count` only for "0 or 1" toggles (`count = var.enabled ? 1 : 0`).
+**Why `for_each` is better.** With `count`, resources are numbered by their position in the list. If you remove the first AZ from the list, every number shifts, and Terraform wants to **delete and recreate** subnets 1 and 2. With `for_each`, each resource is named by its AZ. Removing one AZ deletes only that one subnet. Use `count` only to switch something on or off: `count = var.enabled ? 1 : 0`.
 
-`{ for i, az in var.azs : az => i }` is a **for expression** building a map: `{"ap-south-1a" = 0, "ap-south-1b" = 1, …}`. `cidrsubnet("10.20.0.0/16", 8, 1)` adds 8 bits to the prefix (/16 → /24) and picks network number 1 → `10.20.1.0/24`. With 4 extra bits: /20 blocks.
+**How the two expressions work.**
+`{ for i, az in var.azs : az => i }` is a "for expression" that builds a map, like `{"ap-south-1a" = 0, "ap-south-1b" = 1, …}`.
+`cidrsubnet("10.20.0.0/16", 8, 1)` adds 8 bits to the prefix, so a /16 becomes a /24, and then picks network number 1. The result is `10.20.1.0/24`. With 4 extra bits instead, you'd get /20 blocks.
 
 ### lifecycle
 
@@ -110,76 +125,92 @@ resource "aws_db_instance" "main" {
   }
 }
 ```
-`create_before_destroy = true` is for things like launch templates/certificates where you want the new one up before the old one goes.
 
-### Other must-knows
+- `prevent_destroy = true` makes the plan fail if anything would delete this resource.
+- `ignore_changes = [password]` tells Terraform to ignore this field, because it's changed outside Terraform (for example, by password rotation). Otherwise Terraform would keep changing it back.
+- `create_before_destroy = true` is for things like launch templates or certificates, where the new one must exist before the old one is removed.
 
-- `depends_on`: explicit ordering when Terraform can't infer it from references (e.g. NAT gateway after IGW).
-- `dynamic` blocks: generate repeated nested blocks (SG rules from a list).
-- `sensitive = true` on variables/outputs: hides from plan output (**not** from state).
-- `default_tags` in the provider: every resource gets tags (cost allocation; your FinOps work).
-- Provider **aliases** for multi-region (the lab): `provider "aws" { alias = "seoul" region = "ap-northeast-2" }`, passed to a module with `providers = { aws = aws.seoul }`.
-- `terraform.tfvars` / `*.auto.tfvars` load automatically; `-var-file` explicit. Precedence (low → high): defaults, env `TF_VAR_x`, tfvars files, `-var` flags.
-- Variable **validation** blocks (the lab rejects a non-/16 CIDR and fewer than 2 AZs, because an ALB needs 2 AZs).
+### Other things you must know
+
+- **`depends_on`** sets the order explicitly when Terraform can't work it out from references. For example, create the NAT gateway after the internet gateway.
+- **`dynamic` blocks** generate repeated nested blocks, for example security group rules from a list.
+- **`sensitive = true`** on a variable or output hides it in the plan output. It does **not** hide it in the state.
+- **`default_tags`** in the provider adds tags to every resource. That helps with cost allocation, which links to your FinOps work.
+- **Provider aliases** handle several Regions (the lab does this): `provider "aws" { alias = "seoul" region = "ap-northeast-2" }`. You pass it to a module with `providers = { aws = aws.seoul }`.
+- **Variable files.** `terraform.tfvars` and `*.auto.tfvars` load automatically. Other files need `-var-file`. When the same variable is set in several places, this is the order from weakest to strongest: the default value, then the environment variable `TF_VAR_x`, then tfvars files, then `-var` flags.
+- **Validation blocks** check variable values. The lab rejects a CIDR that isn't a /16, and fewer than 2 AZs, because an ALB needs 2 AZs.
 
 ---
 
 ## 5. Structuring for many environments and regions
 
-| Approach | How | Use when |
-|---|---|---|
-| **Directory per env** (`envs/dev`, `envs/prod`, each with its own backend key, calling shared modules) | Most explicit; different versions of modules per env possible | **Recommended default**; prod and dev can differ safely |
-| Workspaces | Same code, state per workspace, `terraform.workspace` in code | Identical short-lived copies (feature envs); risky for prod (easy to apply to the wrong workspace) |
-| Terragrunt | Wrapper that DRYs backends/inputs | Many accounts/regions |
+**A folder per environment** (`envs/dev`, `envs/prod`). Each folder has its own backend key and calls the shared modules. This is the clearest approach, and each environment can even use a different module version. **This is the recommended default**, because prod and dev can differ safely.
 
-For DoveRunner-style regional stacks: `live/prod/ap-south-1/network`, `live/prod/ap-northeast-2/network`, each a small root module calling the same `modules/vpc`.
+**Workspaces.** The same code with a separate state per workspace, and `terraform.workspace` available in the code. Good for identical, short-lived copies, such as feature environments. Risky for prod, because it's easy to apply to the wrong workspace.
+
+**Terragrunt.** A wrapper that removes repetition in backend and input settings. Useful with many accounts and Regions. Mixxi uses Terragrunt with OpenTofu: modules in a catalog and one stack per environment and Region. Only say you used it if you worked in that repository.
+
+**For DoveRunner-style regional stacks,** use folders like `live/prod/ap-south-1/network` and `live/prod/ap-northeast-2/network`. Each is a small root module that calls the same `modules/vpc`.
 
 ---
 
 ## 6. Terraform in CI (how teams run it)
 
-1. On merge request: `fmt -check` → `init` → `validate` → **tflint** / **checkov** or **tfsec** (static security checks, e.g. "S3 bucket not encrypted") → `plan` → post the plan as an MR comment.
-2. Reviewer reads the plan (look for `-/+` replacements and `-` destroys).
-3. On merge to main: `apply` the saved plan, with an approval gate for prod.
-4. Credentials: OIDC to an IAM role (no keys), separate roles for plan (read-only) and apply.
-5. Scheduled **drift detection**: nightly `terraform plan -detailed-exitcode` → exit code **2** means changes (drift) → alert. (0 = no changes, 1 = error.)
+1. **On every merge request:** run `fmt -check`, then `init`, then `validate`. Then run static checks with **tflint** and **checkov** or **tfsec** (they catch things like "this S3 bucket isn't encrypted"). Then run `plan` and post the plan as a comment on the merge request.
+2. **A reviewer reads the plan.** Look especially for `-/+` (replace) and `-` (delete).
+3. **On merge to main:** `apply` the saved plan, with an approval step for production.
+4. **Credentials:** use OIDC to assume an IAM role, with no stored keys. Use separate roles for plan (read-only) and apply.
+5. **Scheduled drift detection:** run `terraform plan -detailed-exitcode` every night. Exit code **2** means there are changes, which means drift, so send an alert. Exit code 0 means no changes, and 1 means an error.
 
 ---
 
 ## 7. Drift and import
 
-**Drift** = real infrastructure differs from code (someone changed the SG in the console). Detect: `plan` / `plan -refresh-only`. Fix: either **revert the console change** by applying (code wins) or **update the code** to match (if the change was right). Prevent: least-privilege console access, SCPs, everything through the pipeline.
+**Drift** means the real infrastructure no longer matches the code, for example because someone changed a security group in the console.
+- **Find it** with `plan` or `plan -refresh-only`.
+- **Fix it** in one of two ways. If the console change was wrong, apply, and the code wins. If the change was right, update the code to match.
+- **Prevent it** with least-privilege console access, SCPs, and making every change go through the pipeline.
 
-**Import** an existing bucket:
+**Importing** an existing bucket:
+
 ```hcl
 import {
   to = aws_s3_bucket.legacy
   id = "acme-legacy-uploads"
 }
 ```
-`terraform plan -generate-config-out=generated.tf` writes the resource block; clean it up, plan until it shows **no changes**, apply.
+
+Then run `terraform plan -generate-config-out=generated.tf`. Terraform writes the resource block for you. Tidy it up, and run plan again until it shows **no changes**. Then apply.
 
 ---
 
 ## 8. Likely questions with model answers
 
-**Q1. What is Terraform state and why is it important?** → Mapping of code to real IDs; needed to plan updates/deletes; contains secrets so it must be remote, encrypted, access-controlled, versioned and locked.
+**Q1. "What is Terraform state, and why does it matter?"**
+It maps your code to the real resource IDs. Terraform needs it to plan updates and deletes. It contains secrets, so it must be remote, encrypted, access-controlled, versioned and locked.
 
-**Q2. Two engineers run apply at the same time.** → Locking prevents it: the second gets "Error acquiring the state lock". Without locking, state can be corrupted or resources duplicated.
+**Q2. "Two engineers run apply at the same time. What happens?"**
+Locking prevents it. The second person gets "Error acquiring the state lock". Without locking, the state could be corrupted, or resources could be created twice.
 
-**Q3. count vs for_each?** → §4.
+**Q3. "count or for_each?"**
+See §4.
 
-**Q4. How do you manage multiple environments?** → §5: directory per env with shared versioned modules, separate state/backends and IAM roles; workspaces only for identical throwaway copies.
+**Q4. "How do you manage multiple environments?"**
+See §5. A folder per environment, using shared, versioned modules, with separate state, backends and IAM roles. Use workspaces only for identical throwaway copies.
 
-**Q5. The plan shows a database will be replaced. What do you do?** → Stop. Find the attribute that forces replacement (plan marks it `# forces replacement`: engine version major, identifier, subnet group, storage encryption). Revert that change or do it in a controlled migration (snapshot, blue/green). Protect with `prevent_destroy` and `deletion_protection`.
+**Q5. "The plan shows a database will be replaced. What do you do?"**
+Stop. Find the attribute that forces the replacement; the plan marks it with `# forces replacement`. Common causes are a major engine version change, the identifier, the subnet group, or storage encryption. Undo that change, or do it as a controlled migration (snapshot, or blue/green). Protect databases with `prevent_destroy` and `deletion_protection`.
 
-**Q6. Someone changed a resource manually. How do you find and fix it?** → §7 drift.
+**Q6. "Someone changed a resource by hand. How do you find and fix it?"**
+See §7 on drift.
 
-**Q7. How do you handle secrets in Terraform?** → Don't put them in code/tfvars in Git. Generate them (random_password) and store in Secrets Manager, or read from Secrets Manager with a data source; mark variables `sensitive`; remember state still contains them, so lock down the state bucket. Newer Terraform also supports **ephemeral** values/resources that are never written to state [Likely: Terraform 1.10+ ephemeral resources; write-only attributes in 1.11].
+**Q7. "How do you handle secrets in Terraform?"**
+Don't put them in the code or in tfvars files in Git. Either generate them (`random_password`) and store them in Secrets Manager, or read them from Secrets Manager with a data source. Mark variables as `sensitive`. Remember the state still contains them, so lock down the state bucket. Newer Terraform also has **ephemeral** values and resources that are never written to the state. [Likely: ephemeral resources in Terraform 1.10+, write-only attributes in 1.11]
 
-**Q8. Terraform vs Ansible?** → Terraform: declarative provisioning of infrastructure with state (create the VPC, EC2, RDS). Ansible: configuration management/procedural tasks on servers over SSH, no state (install Java/Nginx, harden). At Perfios you used **both**: Terraform to create EC2/RDS/ELB, Ansible to configure instances (2 h → 20 min).
+**Q8. "Terraform or Ansible?"**
+Terraform creates infrastructure. It's declarative and keeps state: you describe the VPC, EC2 and RDS, and it makes them exist. Ansible configures servers. It runs tasks over SSH and keeps no state: install Java and Nginx, apply hardening. At Perfios you used **both**: Terraform to create EC2, RDS and ELB, and Ansible to configure the instances (2 hours down to 20 minutes).
 
-**Q9. Write a security group allowing 443 from anywhere and 5432 only from the app SG.**
+**Q9. "Write a security group that allows 443 from anywhere, and 5432 only from the app's security group."**
 
 ```hcl
 # aws_security_group.app and .alb are declared the same way as .db
@@ -204,19 +235,19 @@ resource "aws_vpc_security_group_ingress_rule" "alb_https" {
   to_port           = 443
 }
 ```
-(The separate `aws_vpc_security_group_ingress_rule` resources are the current recommended style; inline `ingress {}` blocks still work but one rule per resource avoids conflicts.)
 
-**Q10. How would you structure modules?** → Small, single-purpose modules (vpc, eks, rds) with clear inputs/outputs and validation, versioned (Git tags or a registry), a README, examples, and pinned provider constraints; root modules per environment only wire modules together.
+Separate `aws_vpc_security_group_ingress_rule` resources are the current recommended style. Inline `ingress {}` blocks still work, but one rule per resource avoids conflicts.
+
+**Q10. "How would you structure modules?"**
+Keep modules small, each with one job (vpc, eks, rds). Give each clear inputs and outputs, with validation. Version them with Git tags or a registry, and give each a README and examples. Pin the provider versions. The root module for each environment only connects modules together.
 
 ---
 
 ## 9. The lab, file by file
 
-| File | What to look at |
-|---|---|
-| [versions.tf](labs/terraform/versions.tf) | `required_version`, provider pin `~> 6.0`, S3 backend with `use_lockfile`, two provider configs (default Mumbai, alias `seoul`), `default_tags` |
-| [main.tf](labs/terraform/main.tf) | The same module called twice; `providers = { aws = aws.seoul }`; non-overlapping CIDRs 10.20/16 and 10.10/16 |
-| [modules/vpc/main.tf](labs/terraform/modules/vpc/main.tf) | for_each subnets keyed by AZ, `cidrsubnet`, NAT per AZ in public subnets, private route tables pointing to the same-AZ NAT, EKS subnet tags, S3 gateway endpoint |
-| [modules/vpc/variables.tf](labs/terraform/modules/vpc/variables.tf) | Validation blocks |
+- [versions.tf](labs/terraform/versions.tf): `required_version`, the provider pinned to `~> 6.0`, the S3 backend with `use_lockfile`, two provider settings (the default for Mumbai, and the alias `seoul`), and `default_tags`.
+- [main.tf](labs/terraform/main.tf): the same module called twice, using `providers = { aws = aws.seoul }` for the second, with non-overlapping CIDRs 10.20.0.0/16 and 10.10.0.0/16.
+- [modules/vpc/main.tf](labs/terraform/modules/vpc/main.tf): subnets created with `for_each` and named by AZ, `cidrsubnet`, a NAT gateway per AZ in the public subnets, private route tables pointing to the NAT gateway in the same AZ, EKS subnet tags, and an S3 gateway endpoint.
+- [modules/vpc/variables.tf](labs/terraform/modules/vpc/variables.tf): the validation blocks.
 
-Practice: delete `modules/vpc/main.tf` and rewrite it from memory, then `terraform init -backend=false && terraform validate`.
+**Practice:** delete `modules/vpc/main.tf`, write it again from memory, then run `terraform init -backend=false && terraform validate`.

@@ -2,63 +2,72 @@
 
 ![One pipeline from commit to production: CI builds and gates, GitOps deploys](diagrams/dv-02-cicd-gitops-pipeline.drawio.svg)
 
-**This is the core of the job.** The JD's first responsibility is "automated build and deployment pipelines", so expect at least 15 minutes here, including "write a pipeline". Your two real stories are **GitLab CI at Perfios** and **Jenkins → Argo CD at Koko (deploy 10 → 2 min)**. GitHub Actions is a gap: you will map it from GitLab CI, not claim it.
+**This is the core of the job.** The first responsibility in the job description is "automated build and deployment pipelines". Expect at least 15 minutes on this, including "write a pipeline". You have two real stories: GitLab CI at Perfios, and moving from Jenkins to Argo CD at Koko (deploy time from 10 minutes to 2). GitHub Actions is a gap. You will explain how it maps to GitLab CI, not claim you used it.
 
 ---
 
-## 1. Vocabulary they expect you to use precisely
+## 1. Words they expect you to use correctly
 
-| Term | Meaning | Common mistake |
-|---|---|---|
-| **Continuous Integration (CI)** | Every merge is built and tested automatically, so integration problems show up within minutes. Output: a tested, versioned **artifact** (image, JAR, APK). | Saying CI = "Jenkins". CI is the practice; Jenkins is a tool. |
-| **Continuous Delivery** | Every artifact that passes CI is **deployable**; going to prod is one approved click. | Confusing it with the next row. |
-| **Continuous Deployment** | Every passing change goes to prod **automatically**, no human gate. | Most regulated (BFSI) customers use delivery, not deployment. |
-| **Artifact** | The immutable build output, stored in a registry (ECR, Nexus, Artifactory, S3). **Build once, promote the same artifact** through dev → stage → prod. | Rebuilding per environment: then prod runs something you never tested. |
-| **Pipeline as code** | The pipeline lives in the repo (`Jenkinsfile`, `.gitlab-ci.yml`, `.github/workflows/*.yml`), reviewed like code. | Clicking jobs together in the Jenkins UI ("freestyle jobs"). |
-| **Runner / agent** | The machine/container that executes jobs. | |
-| **GitOps** | The desired state of the cluster lives in **Git**; an agent **in the cluster** (Argo CD, Flux) pulls and reconciles. Git is the source of truth and the audit log. | Calling "kubectl apply from Jenkins" GitOps. That's push-based CD. |
-| **Shift left** | Run tests and security checks as early (left) in the pipeline as possible, where fixing is cheapest. | |
-| **DORA metrics** | Deployment frequency, lead time for changes, change failure rate, time to restore (MTTR). Your 10 → 2 min is a *lead time / deploy time* improvement. | |
+**Continuous Integration (CI).** Every merge is built and tested automatically, so problems show up within minutes. The result is a tested, versioned **artifact**, such as an image, a JAR or an APK. A common mistake is to say "CI is Jenkins". CI is the practice; Jenkins is one tool for it.
+
+**Continuous Delivery.** Every artifact that passes CI is ready to deploy. Going to production is one approved click.
+
+**Continuous Deployment.** Every change that passes goes to production automatically, with no person approving it. Don't mix these two up. Most regulated customers (banks and finance) use continuous delivery, not continuous deployment.
+
+**Artifact.** The final build output. It never changes after it's built, and it's stored in a registry (ECR, Nexus, Artifactory or S3). The rule is "build once, promote the same artifact" through dev, stage and prod. If you rebuild for each environment, production runs something you never tested.
+
+**Pipeline as code.** The pipeline definition lives in the repository (`Jenkinsfile`, `.gitlab-ci.yml`, or `.github/workflows/*.yml`) and is reviewed like code. The opposite is clicking jobs together in the Jenkins web page ("freestyle jobs").
+
+**Runner or agent.** The machine or container that runs the pipeline's jobs.
+
+**GitOps.** The desired state of the cluster is stored in Git. An agent running inside the cluster (Argo CD or Flux) pulls that state and applies it. Git is the source of truth and also the audit log. Running `kubectl apply` from Jenkins is *not* GitOps. That's called push-based deployment.
+
+**Shift left.** Run tests and security checks as early in the pipeline as possible, because problems are cheapest to fix there.
+
+**DORA metrics.** Four measures of delivery performance: how often you deploy, how long a change takes to reach production (lead time), what share of changes cause failures, and how long it takes to recover (MTTR). Your "10 minutes to 2" is an improvement in deploy time, which is part of lead time.
 
 ---
 
-## 2. A good pipeline: stages and why each exists
+## 2. A good pipeline: the stages and why each one exists
 
-Say this as a list when asked "design a CI/CD pipeline for a microservice":
+When they ask "Design a CI/CD pipeline for a microservice", go through these steps in order:
 
-1. **Trigger**: merge request / pull request opened → run fast checks; merge to `main` → full pipeline. Tags (`v1.4.0`) → release pipeline.
-2. **Checkout + cache restore**: dependency caches (Maven `~/.m2`, Gradle, pip, npm) keyed on the lock file.
-3. **Lint + unit tests**: fail in < 5 minutes. Fast feedback is the whole point of CI.
-4. **Static analysis (SAST) + quality gate**: SonarCloud (you integrated this at Koko). Fail on new critical issues / coverage drop.
-5. **Dependency scan (SCA)**: known CVEs in libraries.
-6. **Build artifact**: Docker image tagged with the **git commit SHA** (immutable), plus semver on release tags.
-7. **Image scan**: Trivy/Grype/ECR scanning; fail on HIGH/CRITICAL with a fix available.
-8. **Push to registry**: ECR with **tag immutability** turned on.
-9. **(Optional) sign + SBOM**: cosign signature, SBOM attached, so the cluster can verify where the image came from.
-10. **Deploy to dev**: GitOps: CI commits the new tag to the config repo; Argo CD syncs.
-11. **Integration / smoke tests** against dev.
-12. **Promote to stage** (same image), more tests.
-13. **Manual approval** (protected environment) → **prod**, with a progressive strategy (rolling/canary) and automatic rollback on failed health checks.
-14. **Notify**: Slack/Teams with the commit, author, link.
+1. **Trigger.** When a merge request or pull request opens, run the fast checks. When code is merged to `main`, run the full pipeline. A version tag like `v1.4.0` starts the release pipeline.
+2. **Checkout and restore the cache.** Restore dependency caches (Maven `~/.m2`, Gradle, pip or npm). The cache key is based on the lock file, so the cache changes only when dependencies change.
+3. **Lint and unit tests.** These should finish in under 5 minutes. Fast feedback is the whole point of CI.
+4. **Static analysis (SAST) and a quality gate.** For example SonarCloud, which you set up at Koko. Fail the build on new critical issues or a drop in test coverage.
+5. **Dependency scan (SCA).** Look for known vulnerabilities (CVEs) in the libraries you use.
+6. **Build the artifact.** Build the Docker image and tag it with the git commit SHA, which never changes. Release builds also get a version tag.
+7. **Scan the image.** Use Trivy, Grype or ECR scanning. Fail on HIGH or CRITICAL vulnerabilities that have a fix available.
+8. **Push to the registry.** For example ECR, with tag immutability turned on so a tag can't be overwritten.
+9. **Sign and add an SBOM (optional).** Sign the image with cosign and attach a list of its contents (SBOM). Then the cluster can check where the image came from.
+10. **Deploy to dev.** With GitOps, CI commits the new image tag to the config repository, and Argo CD deploys it.
+11. **Run integration and smoke tests** against dev.
+12. **Promote to stage** using the same image, and run more tests.
+13. **Manual approval, then production.** Use a protected environment so only certain people can approve. Roll out gradually (rolling or canary), and roll back automatically if health checks fail.
+14. **Notify.** Post to Slack or Teams with the commit, the author and a link.
 
-**The principle to say out loud:** "Build once, deploy many. Fail fast and cheap first: lint and unit tests before the expensive image build. Secrets never in the pipeline file. Every prod change traceable to a commit and an approver."
+**The principle to say out loud:** "Build once and deploy the same thing everywhere. Run the cheap, fast checks first, like lint and unit tests, before the expensive image build. Never put secrets in the pipeline file. Every production change must be traceable to a commit and to the person who approved it."
 
 ---
 
 ## 3. Jenkins (you used it at Koko)
 
-### 3.1 Architecture
+### 3.1 How Jenkins is built
 
-| Part | What it does |
-|---|---|
-| **Controller** (formerly "master") | Web UI, job config, scheduling, plugin host, stores build history. **Should not run builds itself** (security + stability): set its executors to 0. |
-| **Agents** (nodes) | Run the builds. Static VMs, or **ephemeral** agents: Kubernetes plugin (a pod per build), EC2 plugin, Docker agents. Connected over SSH or inbound (JNLP/WebSocket). |
-| **Executors** | Parallel build slots on an agent. |
-| **Plugins** | Everything (Git, Kubernetes, Credentials, Pipeline). Also the biggest risk: outdated plugins are Jenkins' most common security problem. |
-| **Credentials store** | Secrets (passwords, SSH keys, tokens, files). Used with `withCredentials` or `credentials()` so they're **masked** in logs. |
-| **Shared libraries** | Reusable Groovy pipeline code in a separate repo (`@Library('my-lib') _`), so 50 repos don't copy-paste the same Jenkinsfile. |
+**Controller** (it used to be called "master"). It runs the web interface, stores job settings and build history, schedules builds and hosts the plugins. It should not run builds itself, for security and stability. Set its number of executors to 0.
 
-**Declarative vs scripted pipeline:** declarative (`pipeline { agent … stages { … } }`) is structured, validated, easier to read; scripted (`node { … }`) is full Groovy, more flexible, harder to maintain. Use declarative; drop into `script { }` blocks only when needed.
+**Agents** (also called nodes). These run the builds. They can be fixed VMs, or temporary ("ephemeral") agents: the Kubernetes plugin starts a new pod for each build, and there are also EC2 and Docker agents. Agents connect over SSH or connect in to the controller (JNLP or WebSocket).
+
+**Executors.** The number of builds an agent can run at the same time.
+
+**Plugins.** Almost everything in Jenkins is a plugin: Git, Kubernetes, Credentials, Pipeline. Plugins are also the biggest risk, because outdated plugins are the most common security problem in Jenkins.
+
+**Credentials store.** Holds secrets: passwords, SSH keys, tokens and files. Pipelines use them with `withCredentials` or `credentials()`, and Jenkins hides (masks) them in the build log.
+
+**Shared libraries.** Reusable pipeline code (Groovy) kept in a separate repository and loaded with `@Library('my-lib') _`. That way, 50 repositories don't copy and paste the same Jenkinsfile.
+
+**Declarative or scripted pipelines.** A declarative pipeline (`pipeline { agent … stages { … } }`) has a fixed structure, is checked before it runs, and is easier to read. A scripted pipeline (`node { … }`) is full Groovy code: more flexible, but harder to maintain. Use declarative, and use a `script { }` block only when you really need it.
 
 ### 3.2 A Jenkinsfile you can write from memory
 
@@ -130,57 +139,59 @@ pipeline {
 }
 ```
 
-**Walk-through (how to explain it in the interview):**
+**How to explain it in the interview, block by block:**
 
-| Block | Meaning | Related options you should know |
-|---|---|---|
-| `agent { kubernetes { … } }` | Run each build in a fresh pod: clean environment, scales with load, no snowflake agents. | `agent any` (any free agent), `agent { label 'linux' }`, `agent none` at top + per-stage agents, `agent { docker { image 'node:20' } }`. |
-| `options { timeout … }` | Abort after 30 min instead of blocking an executor forever. | `retry(2)`, `timestamps()`, `skipDefaultCheckout()`. |
-| `buildDiscarder(logRotator(numToKeepStr: '30'))` | Keep only the last 30 builds: the controller's disk fills up otherwise. | `daysToKeepStr`, `artifactNumToKeepStr`. |
-| `disableConcurrentBuilds()` | Two pushes in a row don't race each other's deploy. | `abortPrevious: true` cancels the older build instead. |
-| `environment { … }` | Variables for all stages. `env.GIT_COMMIT.take(7)` = first 7 chars of the commit SHA (Groovy `take`). | `credentials('id')` inside `environment` binds a secret directly. |
-| `container('build')` | Which container of the agent pod runs this step. | |
-| `withCredentials([string(...)])` | Injects the secret as an env var **only inside the block** and masks it in the console log. | `usernamePassword(...)`, `file(...)`, `sshUserPrivateKey(...)`. |
-| `-Dsonar.qualitygate.wait=true` | Scanner waits for SonarCloud's verdict and **fails the build** if the quality gate fails. Without it, the scan uploads results and the build passes regardless. | |
-| `when { branch 'main' }` | Only on main: MR builds test but don't publish. | `when { tag 'v*' }`, `when { changeRequest() }`, `when { expression { … } }`. |
-| Kaniko `--destination … --cache=true` | Builds the image **without a Docker daemon** (no privileged Docker-in-Docker on the cluster), pushes to ECR, caches layers in the registry. | Alternatives: BuildKit (`docker buildx`), Buildah. |
-| `input message:, submitter:` | Manual approval; only the named group may approve. Pauses the build (ideally **outside** an agent, so no executor is held: put `input` in a stage-level `input { }` directive). | |
-| The GitOps step | CI doesn't touch the cluster. It **commits the new tag** to the config repo; Argo CD deploys it. | |
-| `yq -i '.image.tag = strenv(IMAGE_TAG)' values.yaml` | `yq` = jq for YAML. `-i` = edit the file in place. `strenv(X)` = read env var X as a string (so a SHA like `1234567` isn't turned into a number). Without `-i` yq only prints the result to stdout and the file is unchanged. | `sed -i "s/tag: .*/tag: $IMAGE_TAG/"` works but breaks on YAML structure; yq understands keys. |
-| `post { failure / always }` | Runs after stages: notify on failure, always publish test results. | `success`, `unstable`, `cleanup`, `changed`. |
+- **`agent { kubernetes { … } }`** runs each build in a new pod. Every build gets a clean environment, the agents scale with the load, and there are no hand-built agents that differ from each other. Other options: `agent any` (any free agent), `agent { label 'linux' }`, `agent none` at the top with an agent per stage, or `agent { docker { image 'node:20' } }`.
+- **`options { timeout … }`** stops a build after 30 minutes, so a stuck build doesn't hold an executor forever. Related options: `retry(2)`, `timestamps()` and `skipDefaultCheckout()`.
+- **`buildDiscarder(logRotator(numToKeepStr: '30'))`** keeps only the last 30 builds. Without it, the controller's disk fills up. Related: `daysToKeepStr` and `artifactNumToKeepStr`.
+- **`disableConcurrentBuilds()`** stops two quick pushes from racing each other's deployments. With `abortPrevious: true`, the older build is cancelled instead.
+- **`environment { … }`** sets variables for every stage. `env.GIT_COMMIT.take(7)` takes the first 7 characters of the commit SHA (`take` is a Groovy method). You can also bind a secret here with `credentials('id')`.
+- **`container('build')`** chooses which container in the agent pod runs the step.
+- **`withCredentials([string(...)])`** makes the secret available as an environment variable, but only inside that block, and masks it in the log. Other types: `usernamePassword(...)`, `file(...)` and `sshUserPrivateKey(...)`.
+- **`-Dsonar.qualitygate.wait=true`** makes the scanner wait for SonarCloud's result and fail the build if the quality gate fails. Without it, the scanner uploads the results and the build passes anyway.
+- **`when { branch 'main' }`** runs the stage only on `main`. Merge requests are tested but nothing is published. Other conditions: `when { tag 'v*' }`, `when { changeRequest() }` and `when { expression { … } }`.
+- **Kaniko with `--destination … --cache=true`** builds the image without a Docker daemon. That means you don't need privileged Docker-in-Docker on the cluster. It pushes to ECR and caches layers in the registry. Alternatives: BuildKit (`docker buildx`) and Buildah.
+- **`input message:, submitter:`** pauses for a manual approval, and only the named group can approve. Ideally the pause happens outside an agent, so no executor is held while waiting. To do that, use a stage-level `input { }` directive.
+- **The GitOps step.** CI never touches the cluster. It commits the new tag to the config repository, and Argo CD deploys it.
+- **`yq -i '.image.tag = strenv(IMAGE_TAG)' values.yaml`.** `yq` is like `jq`, but for YAML. `-i` edits the file in place; without it, yq only prints the result and the file doesn't change. `strenv(X)` reads the environment variable X as text, so a SHA like `1234567` isn't turned into a number. You could use `sed -i "s/tag: .*/tag: $IMAGE_TAG/"`, but sed doesn't understand YAML structure and can break it. yq understands the keys.
+- **`post { failure / always }`** runs after the stages. Here it sends a message when the build fails, and always publishes the test results. Other conditions: `success`, `unstable`, `cleanup` and `changed`.
 
 ### 3.3 Your Koko story, told properly (memorise the structure)
 
-> **Before:** "At Koko, a merge to Bitbucket triggered a Jenkins pipeline that built the image, ran lint and tests, then deployed to dev, stage and prod with a manual approval at each stage, and Jenkins ran the deploy commands against the cluster. A release took about **10 minutes** of pipeline time plus waiting, and Jenkins held cluster credentials."
+> **Before:** "At Koko, a merge in Bitbucket started a Jenkins pipeline. It built the image, ran lint and tests, then deployed to dev, stage and prod, with a manual approval at each stage. Jenkins ran the deploy commands against the cluster itself. A release took about 10 minutes of pipeline time plus waiting, and Jenkins had to hold credentials for the cluster."
 >
-> **What I changed:** "We moved deployment to **Argo CD**. Jenkins now only builds, tests, pushes the image to ECR and **bumps the image tag in the GitOps repo**. Argo CD, running inside each EKS cluster, sees the commit and syncs. Promotion between environments is a Git change, reviewed and auditable."
+> **What I changed:** "I moved deployment to Argo CD. Now Jenkins only builds, tests, pushes the image to ECR, and updates the image tag in the GitOps repository. Argo CD runs inside each EKS cluster. It sees the new commit and applies it. Promoting a release from one environment to the next is now a Git change, which is reviewed and recorded."
 >
-> **Result:** "Deploy time went from **10 minutes to about 2**, Jenkins no longer needs cluster-admin credentials, and **rollback is a git revert**. Argo CD also shows drift: if someone kubectl-edits prod, it shows OutOfSync and self-heal puts it back."
+> **Result:** "Deploy time went from 10 minutes to about 2. Jenkins no longer needs admin credentials for the cluster, and rolling back is just a `git revert`. Argo CD also shows drift: if someone changes prod by hand with kubectl, Argo CD shows OutOfSync, and self-heal puts it back."
 
-Follow-ups they may ask, and answers:
+**Follow-up questions and answers:**
 
-- *"Why was it faster?"* "The deploy part no longer waits on a Jenkins executor and sequential shell steps; Argo CD applies the manifests directly, and only changed resources are synced."
-- *"How did you handle secrets with GitOps?"* "Secrets never went into Git. App secrets stayed in **AWS Secrets Manager** and were pulled into the cluster (Secrets Store CSI driver / External Secrets pattern); Git held only references." [Use the mechanism you actually used; if unsure, say "integrated Secrets Manager with Kubernetes", exactly as your resume says.]
-- *"What if Argo CD is down?"* "Running workloads aren't affected: Argo CD only reconciles. Deploys pause until it's back. It runs with HA replicas in the cluster."
+**"Why was it faster?"**
+"The deployment no longer waits for a Jenkins executor and a chain of shell steps. Argo CD applies the manifests directly, and it only updates the resources that changed."
+
+**"How did you handle secrets with GitOps?"**
+"Secrets never went into Git. The app secrets stayed in AWS Secrets Manager and were pulled into the cluster, for example with the Secrets Store CSI driver or External Secrets. Git only held references to them."
+Use the method you actually used. If you're not sure, say "I integrated Secrets Manager with Kubernetes", which is exactly what your resume says.
+
+**"What if Argo CD goes down?"**
+"The running applications aren't affected, because Argo CD only applies changes. New deployments wait until it's back. We ran it with several replicas for high availability."
 
 ---
 
 ## 4. GitLab CI (you used it at Perfios)
 
-### 4.1 Concepts
+### 4.1 The main ideas
 
-| Concept | Meaning |
-|---|---|
-| `.gitlab-ci.yml` | Pipeline definition at the repo root. |
-| **Stages** | Ordered phases. Jobs in the same stage run in parallel; next stage starts when the previous finishes (unless `needs:`). |
-| **Jobs** | The unit of work: a `script:` run on a runner. |
-| **Runners** | Agents. **Shared** (GitLab.com) or **self-hosted** (registered with a token). Executors: `shell`, `docker`, `kubernetes`, `docker-autoscaler`. |
-| `needs:` | Builds a **DAG**: a job starts as soon as the jobs it needs finish, ignoring stage order. Speeds pipelines up. |
-| `rules:` | When a job runs (branch, MR, changed files, variables). Replaces older `only/except`. |
-| **cache vs artifacts** | **cache** = speed-up, best effort, shared between pipelines (dependencies). **artifacts** = job output passed to later jobs and downloadable (build output, test reports). Classic interview question. |
-| **Variables** | Project/group CI/CD variables; mark **masked** (hidden in logs) and **protected** (only available on protected branches/tags, so a feature branch can't steal the prod key). |
-| **Environments** | `environment: production` tracks deployments, enables rollback buttons, protected environments require approval. |
-| `include:` / `extends:` | Reuse templates across repos (like Jenkins shared libraries). |
+- **`.gitlab-ci.yml`** is the pipeline definition, in the root of the repository.
+- **Stages** are the phases of the pipeline, in order. Jobs in the same stage run at the same time. The next stage starts when the previous one finishes, unless you use `needs:`.
+- **Jobs** are the units of work. Each job runs a `script:` on a runner.
+- **Runners** are the agents. They are either shared (on GitLab.com) or self-hosted (registered with a token). A runner uses an executor: `shell`, `docker`, `kubernetes` or `docker-autoscaler`.
+- **`needs:`** lets a job start as soon as the jobs it depends on finish, without waiting for the whole stage. This turns the pipeline into a graph (a DAG) and makes it faster.
+- **`rules:`** decides when a job runs: by branch, merge request, changed files or variables. It replaces the older `only` and `except`.
+- **Cache and artifacts are different.** This is a classic interview question. A **cache** is only a speed-up: it's shared between pipelines and might be missing (for example, downloaded dependencies). An **artifact** is a job's output: it's passed to later jobs in the same pipeline, you can download it, and it's guaranteed to be there (for example, build output and test reports).
+- **Variables** are set at project or group level. Mark them **masked**, so they're hidden in logs, and **protected**, so they're only available on protected branches and tags. That stops a feature branch from reading the production key.
+- **Environments** (`environment: production`) record deployments and give you rollback buttons. A protected environment requires approval.
+- **`include:` and `extends:`** let you reuse templates across repositories, like Jenkins shared libraries.
 
 ### 4.2 A `.gitlab-ci.yml` to write from memory
 
@@ -234,21 +245,21 @@ deploy-prod:
     - ./ci/bump-gitops-tag.sh production "$CI_COMMIT_SHORT_SHA"
 ```
 
-| Line | Meaning | Without it |
-|---|---|---|
-| `$CI_REGISTRY_IMAGE`, `$CI_COMMIT_SHORT_SHA` | Predefined variables: the project's registry path; the 8-char commit SHA. | You'd hard-code paths and tags, and tags like `latest` get overwritten. |
-| `interruptible: true` | Lets GitLab auto-cancel redundant pipelines (with the project setting on). | Five quick pushes = five full pipelines queued. |
-| `cache: key: files:` | Cache key = hash of `requirements.txt`. | Fixed key: stale caches; no cache: every job downloads all packages. |
-| `artifacts: when: always` + `reports: junit` | Keep the report even when tests fail, and show failures in the MR UI. | Failed tests visible only in raw logs. |
-| `services: [docker:27-dind]` | Starts a Docker daemon side container for `docker build`. Needs a **privileged** runner: a security concern; Kaniko/BuildKit rootless avoid it. | `docker build` fails: no daemon. |
-| `needs: [unit-tests]` | DAG edge. | Runs strictly by stage order. |
-| `rules: - if: … == $CI_DEFAULT_BRANCH` | Only on main. | Every branch pushes images and could deploy. |
-| `docker login --password-stdin` | Reads the password from stdin, so it doesn't appear in the process list or shell history. | `-p "$PASS"` works but prints a warning and exposes the secret in `ps`. |
-| `when: manual` | Job waits for a click. Combine with **protected environment** so only maintainers can click. | Auto-deploy to prod on every merge. |
+**What each line does, and what happens without it:**
+
+- **`$CI_REGISTRY_IMAGE` and `$CI_COMMIT_SHORT_SHA`** are built-in variables: the project's registry path, and the first 8 characters of the commit SHA. Without them you'd hard-code paths and tags, and tags like `latest` get overwritten.
+- **`interruptible: true`** lets GitLab cancel old pipelines automatically when a newer one starts (the project setting must be on). Without it, five quick pushes queue five full pipelines.
+- **`cache: key: files:`** makes the cache key a hash of `requirements.txt`. With a fixed key, the cache goes stale. With no cache, every job downloads every package.
+- **`artifacts: when: always` with `reports: junit`** keeps the test report even when tests fail, and shows the failures in the merge request. Without it, failed tests are only visible in the raw log.
+- **`services: [docker:27-dind]`** starts a Docker daemon in a side container so `docker build` works. It needs a **privileged** runner, which is a security concern. Kaniko or rootless BuildKit avoid that. Without the service, `docker build` fails because there is no daemon.
+- **`needs: [unit-tests]`** lets the build start as soon as the tests pass. Without it, jobs run strictly stage by stage.
+- **`rules: - if: … == $CI_DEFAULT_BRANCH`** runs the job only on `main`. Without it, every branch pushes images and could deploy.
+- **`docker login --password-stdin`** reads the password from standard input, so it doesn't appear in the process list or shell history. `-p "$PASS"` also works, but it prints a warning and exposes the secret in `ps`.
+- **`when: manual`** makes the job wait until someone clicks it. Use it with a protected environment so only maintainers can click. Without it, every merge deploys straight to production.
 
 ### 4.3 Your Perfios story
 
-> "At Perfios I built and maintained **GitLab CI/CD** pipelines for build, test and deploy, and coordinated releases across Dev, UAT and Prod. Infrastructure was **Terraform** (EC2, RDS, Route 53, ELB, Auto Scaling, VPC) and instance setup was **Ansible**, which took environment setup from **2 hours to 20 minutes**. The pipeline pattern was: test stage on every merge request, build on main, and deploy to UAT automatically and to prod with a manual job."
+> "At Perfios I built and maintained GitLab CI/CD pipelines for building, testing and deploying, and I coordinated releases across Dev, UAT and Prod. The infrastructure was in Terraform: EC2, RDS, Route 53, ELB, Auto Scaling and VPC. Servers were set up with Ansible, which cut environment setup from 2 hours to 20 minutes. The pipeline ran tests on every merge request, built on `main`, deployed to UAT automatically, and deployed to production through a manual job."
 
 Don't add tools that weren't there.
 
@@ -256,25 +267,25 @@ Don't add tools that weren't there.
 
 ## 5. GitHub Actions: concept transfer from GitLab CI
 
-**Say first:** "I haven't run Actions in production, but it maps one-to-one onto GitLab CI." Then show the map and write the workflow.
+**Say this first:** "I haven't run GitHub Actions in production, but it maps one-to-one onto GitLab CI." Then show the mapping and write the workflow. (If you really worked on Mixxi's workflows, say what you did instead.)
 
 | GitLab CI | GitHub Actions | Jenkins |
 |---|---|---|
-| `.gitlab-ci.yml` | `.github/workflows/<name>.yml` (many files allowed) | `Jenkinsfile` |
+| `.gitlab-ci.yml` | `.github/workflows/<name>.yml` (you can have many) | `Jenkinsfile` |
 | pipeline | workflow run | build |
-| stage | (no stages) jobs run **in parallel by default**; order with `needs:` | stage |
-| job | job (`jobs.<id>`) | stage/steps |
-| `script:` line | `steps: - run:` | `sh` |
-| `include:` templates | **reusable workflows** (`workflow_call`) and **actions** (`uses: owner/repo@ref`) | shared library |
-| runner (shared/self-hosted) | `runs-on: ubuntu-latest` (GitHub-hosted) or `self-hosted` labels; also `macos-*` hosted runners (relevant for iOS builds) | agent label |
-| CI/CD variables (masked, protected) | **secrets** (repo/org/**environment**) and **variables** | credentials |
-| protected environment + manual job | **environment** with required reviewers | `input` |
-| `rules:` | `on:` (push, pull_request, workflow_dispatch, schedule, tags) + `if:` | `when` |
-| artifacts | `actions/upload-artifact` / `download-artifact` | `archiveArtifacts` |
-| cache | `actions/cache` or built-in caching in setup actions | plugin/volume |
-| `CI_JOB_TOKEN` | `GITHUB_TOKEN` (scoped with `permissions:`) | |
+| stage | No stages. Jobs run in parallel by default; you order them with `needs:` | stage |
+| job | job (`jobs.<id>`) | stage and steps |
+| a `script:` line | `steps: - run:` | `sh` |
+| `include:` templates | reusable workflows (`workflow_call`) and actions (`uses: owner/repo@ref`) | shared library |
+| runner (shared or self-hosted) | `runs-on: ubuntu-latest` (hosted by GitHub) or `self-hosted` labels. There are also hosted macOS runners, useful for iOS builds | agent label |
+| CI/CD variables (masked, protected) | secrets (repository, organisation or environment) and variables | credentials |
+| protected environment and manual job | environment with required reviewers | `input` |
+| `rules:` | `on:` (push, pull_request, workflow_dispatch, schedule, tags) and `if:` | `when` |
+| artifacts | `actions/upload-artifact` and `download-artifact` | `archiveArtifacts` |
+| cache | `actions/cache`, or caching built into the setup actions | plugin or volume |
+| `CI_JOB_TOKEN` | `GITHUB_TOKEN` (limited with `permissions:`) | |
 
-### 5.1 A workflow: test → build → push to ECR with OIDC (no stored AWS keys)
+### 5.1 A workflow: test, build, and push to ECR with OIDC (no stored AWS keys)
 
 ```yaml
 name: ci
@@ -318,41 +329,48 @@ jobs:
           docker push "$IMAGE"
 ```
 
-| Piece | Meaning |
-|---|---|
-| `on: push: branches: [main]` + `pull_request` | Run on PRs (tests only) and on main (tests + push). |
-| top-level `permissions: contents: read` | `GITHUB_TOKEN` gets only read access unless a job asks for more. Default permissions can be broader; set this explicitly. |
-| `needs: test` | `build-push` waits for `test`. Without it both jobs start at once. |
-| `if: github.ref == 'refs/heads/main'` | Skip on PRs. |
-| `environment: production` | Uses that environment's secrets and protection rules (reviewers, wait timer, branch restriction). |
-| `id-token: write` | Lets the job get a short-lived **OIDC token** from GitHub. AWS IAM trusts GitHub's OIDC provider; the role's trust policy limits which repo/branch can assume it (`token.actions.githubusercontent.com:sub` = `repo:acme/sealing-api:ref:refs/heads/main`). **No long-lived AWS access keys stored anywhere.** |
-| `configure-aws-credentials` | Exchanges the OIDC token for temporary AWS credentials (STS `AssumeRoleWithWebIdentity`). |
-| `${GITHUB_SHA::7}` | Bash substring: first 7 characters of the commit SHA. `${var:offset:length}` with offset omitted. |
+**What each part does:**
 
-**The same OIDC idea exists in GitLab** (`id_tokens:` keyword) and in Jenkins (via plugins). Say: "Whichever CI tool, I'd use OIDC federation to assume a scoped IAM role rather than storing access keys."
+- **`on: push: branches: [main]` and `pull_request`.** The workflow runs on pull requests (tests only) and on `main` (tests and push).
+- **The top-level `permissions: contents: read`.** `GITHUB_TOKEN` gets only read access unless a job asks for more. The default can be broader, so set this yourself.
+- **`needs: test`.** `build-push` waits for `test`. Without it, both jobs start at the same time.
+- **`if: github.ref == 'refs/heads/main'`.** Skip this job on pull requests.
+- **`environment: production`.** The job uses that environment's secrets and protection rules: required reviewers, a wait timer and branch limits.
+- **`id-token: write`.** Lets the job get a short-lived OIDC token from GitHub. AWS IAM trusts GitHub's OIDC provider. The IAM role's trust policy says which repository and branch can use it, for example `token.actions.githubusercontent.com:sub` = `repo:acme/sealing-api:ref:refs/heads/main`. No long-lived AWS access keys are stored anywhere.
+- **`configure-aws-credentials`.** Swaps the OIDC token for temporary AWS credentials, using STS `AssumeRoleWithWebIdentity`.
+- **`${GITHUB_SHA::7}`.** A Bash substring: the first 7 characters of the commit SHA. The general form is `${var:offset:length}`; here the offset is left out, so it starts at 0.
 
-### 5.2 Security point that impresses a security company: pin third-party actions
+**GitLab has the same OIDC feature** (the `id_tokens:` keyword), and Jenkins has it through plugins. Say: "Whatever CI tool I use, I'd use OIDC to assume a narrowly scoped IAM role, instead of storing access keys."
 
-- `uses: owner/action@v4` points to a **tag**, and tags can be **moved**. In **March 2026** attackers force-pushed **76 of 77 tags of `aquasecurity/trivy-action`** and all tags of `setup-trivy` to malicious code that dumped runner memory and stole CI secrets (CVE-2026-33634). [Certain] [GitHub advisory GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23). A year earlier (March 2025) `tj-actions/changed-files` was compromised the same way [Certain].
-- **Fix:** pin to a full commit SHA: `uses: aquasecurity/trivy-action@<40-char-sha> # v0.35.0`, let Dependabot/Renovate bump the SHAs, restrict which actions are allowed at org level, give `GITHUB_TOKEN` minimal `permissions:`, and **rotate secrets** if a compromised action ran.
-- The same lesson applies to Jenkins plugins and GitLab `include:` from remote URLs: pin versions, review updates.
+### 5.2 A security point that will impress a security company: pin third-party actions
 
-> "Even a security scanner can be the attack vector: the Trivy action compromise this March is the reason I'd pin actions by SHA and use OIDC instead of stored keys, so a stolen runner token is short-lived and scoped."
+**The risk.** `uses: owner/action@v4` points to a **tag**, and tags can be moved to different code. In March 2026, attackers force-pushed 76 of the 77 tags of `aquasecurity/trivy-action`, and all tags of `setup-trivy`, to malicious code. That code read the runner's memory and stole CI secrets (CVE-2026-33634). [Certain] [GitHub advisory GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23). A year earlier, in March 2025, `tj-actions/changed-files` was compromised the same way. [Certain]
+
+**The fix.**
+- Pin each action to a full commit SHA, for example `uses: aquasecurity/trivy-action@<40-char-sha> # v0.35.0`.
+- Let Dependabot or Renovate update those SHAs for you.
+- Limit which actions are allowed, at the organisation level.
+- Give `GITHUB_TOKEN` only the `permissions:` it needs.
+- If a compromised action ran in your pipeline, rotate your secrets.
+
+The same lesson applies to Jenkins plugins and to GitLab `include:` from remote URLs: pin versions and review updates.
+
+> **What to say:** "Even a security scanner can be the way in. The Trivy action compromise this March is why I'd pin actions by SHA and use OIDC instead of stored keys. Then a stolen runner token is short-lived and limited."
 
 ---
 
 ## 6. Argo CD / GitOps in depth
 
-| Concept | Meaning |
-|---|---|
-| **Application** | A CRD: "sync *this path* of *this repo* at *this revision* to *this cluster/namespace*". |
-| **Sync status** | Synced / **OutOfSync** (live differs from Git). |
-| **Health status** | Healthy / Progressing / Degraded / Missing (based on resource status, e.g. Deployment rollout). |
-| **Auto-sync** | Apply Git changes automatically. **`prune: true`** deletes resources removed from Git. **`selfHeal: true`** reverts manual changes made in the cluster. |
-| **App of apps / ApplicationSet** | One app that creates others; ApplicationSet generates apps per cluster/env from a template (useful for Seoul + India + Jakarta stacks). |
-| **Sync waves / hooks** | Order resources (`argocd.argoproj.io/sync-wave: "-1"` for a DB migration Job before the Deployment). PreSync/PostSync hooks. |
-| **Rollback** | Preferred: `git revert` the commit (Git stays the truth). `argocd app rollback` works but then auto-sync must be off or Git will win again. |
-| **Pull vs push** | Argo CD pulls from Git inside the cluster: no cluster credentials in CI, works for private clusters. |
+**The main ideas:**
+
+- **Application.** An Argo CD object (a CRD) that says: "Sync *this path* in *this repository* at *this version* to *this cluster and namespace*."
+- **Sync status.** Either Synced, or **OutOfSync**, which means what's running differs from Git.
+- **Health status.** Healthy, Progressing, Degraded or Missing. It's based on the state of the resources, for example whether a Deployment's rollout finished.
+- **Auto-sync.** Argo CD applies Git changes automatically. With `prune: true`, it deletes resources that were removed from Git. With `selfHeal: true`, it undoes manual changes made in the cluster.
+- **App of apps and ApplicationSet.** An "app of apps" is one Application that creates others. An ApplicationSet creates one Application per cluster or environment from a template. That would be useful for Seoul, India and Jakarta stacks.
+- **Sync waves and hooks.** These control the order. For example, `argocd.argoproj.io/sync-wave: "-1"` runs a database migration Job before the Deployment. There are also PreSync and PostSync hooks.
+- **Rollback.** The preferred way is `git revert` on the commit, so Git stays the source of truth. `argocd app rollback` also works, but auto-sync must be off, or Argo CD will put the Git version back.
+- **Pull, not push.** Argo CD pulls from Git from inside the cluster. CI doesn't need cluster credentials, and it works for private clusters.
 
 ```yaml
 apiVersion: argoproj.io/v1alpha1
@@ -376,75 +394,107 @@ spec:
     syncOptions: [CreateNamespace=true]
 ```
 
-**Your Mixxi story connects here:** "On Mixxi, our custom NodeClass was named `default`, the same name as EKS Auto Mode's built-in NodeClass. Auto Mode kept resetting it and Argo CD kept re-applying ours, so they fought forever: the app flipped OutOfSync. We traced it to the name collision; I implemented the fix by renaming it to an environment-specific NodeClass and pointing the NodePools at it. Lesson: GitOps self-heal plus a controller that also owns the object = a loop. Never let two controllers own the same resource."
+**Your Mixxi story fits here:**
+
+> "On Mixxi, our custom NodeClass was named `default`, which is the same name as EKS Auto Mode's built-in NodeClass. Auto Mode kept resetting it, and Argo CD kept putting our version back, so they fought forever and the app kept showing OutOfSync. We traced it to the name clash. I implemented the fix: I renamed it to an environment-specific NodeClass and pointed the NodePools at it. The lesson: GitOps self-heal plus another controller that owns the same object creates an endless loop. Never let two controllers own the same resource."
 
 ---
 
 ## 7. Deployment strategies
 
-| Strategy | How | Pros | Cons | In Kubernetes |
-|---|---|---|---|---|
-| **Recreate** | Stop all old, start new | Simple, no two versions at once | Downtime | `strategy: Recreate` |
-| **Rolling** | Replace pods gradually | No downtime, default | Two versions live during rollout; slow rollback | `RollingUpdate` with `maxSurge`, `maxUnavailable` |
-| **Blue/green** | Full new stack, switch traffic at once | Instant switch and rollback | 2× resources | Two Deployments, switch Service selector; Argo Rollouts `blueGreen` |
-| **Canary** | Send 5% → 25% → 100% to new version, watch metrics | Limits blast radius | Needs traffic splitting + metrics | Argo Rollouts / Flagger with ingress or mesh weights, analysis on Prometheus error rate |
-| **Feature flags** | Deploy dark, enable per user | Decouples deploy from release | Flag debt | App-level |
+**Recreate.** Stop all old pods, then start the new ones. It's simple, and two versions never run at once, but there is downtime. In Kubernetes: `strategy: Recreate`.
 
-`maxSurge: 25%, maxUnavailable: 0` = always keep full capacity, add up to 25% extra pods during rollout. Rollout safety needs **readiness probes**: without them, Kubernetes sends traffic to pods that aren't ready and a bad version takes full traffic. `kubectl rollout undo deployment/x` reverts to the previous ReplicaSet (but with GitOps, revert in Git).
+**Rolling update.** Replace pods a few at a time. There's no downtime, and it's the Kubernetes default. The downsides: two versions run at the same time during the rollout, and rolling back is slow. In Kubernetes: `RollingUpdate` with `maxSurge` and `maxUnavailable`.
 
----
+**Blue/green.** Start a complete new copy (green) next to the old one (blue), then switch all traffic at once. Switching and rolling back are instant, but you need double the resources. In Kubernetes: two Deployments and switch the Service selector, or Argo Rollouts `blueGreen`.
 
-## 8. Mobile / SDK build pipelines (their world; show you thought about it)
+**Canary.** Send a small share of traffic to the new version, for example 5%, then 25%, then 100%, while watching the metrics. It limits how many users a bad release can hurt, but you need traffic splitting and good metrics. In Kubernetes: Argo Rollouts or Flagger, with weights in the ingress or service mesh, and automatic analysis of the error rate in Prometheus.
 
-[Likely] what their own pipelines involve. Frame these as "here's how I'd approach it", not experience:
+**Feature flags.** Deploy the code switched off, then turn it on for chosen users. This separates "deploying" from "releasing". The downside is that old flags pile up and need cleaning.
 
-| Concern | Approach |
-|---|---|
-| Android build | Gradle with a cached `~/.gradle` (cache key = hash of `*.gradle*` + wrapper props), `./gradlew assembleRelease` / `bundleRelease` (AAB). JDK version pinned in the CI image. |
-| Android signing | The **keystore** and its passwords are the crown jewels: if leaked, anyone can ship "your" app update. Store in a secret store (Secrets Manager / Jenkins credentials file), inject only in the signing job, never in the repo; Play App Signing keeps the real app-signing key at Google with only an upload key in CI. |
-| Sealing step | After build: call `sealing.jar` with the auth key from secrets, `-deploymode test` for QA builds, `release` for store builds; then re-sign (or `registered_key`). Verify the signature with `apksigner verify --print-certs`. |
-| iOS | Needs **macOS** runners (Xcode). Hosted macOS runners or self-hosted Mac minis/EC2 Mac instances. Code signing certificates + provisioning profiles, typically via **fastlane match** (encrypted in a private repo/S3). |
-| SDK artifacts | Versioned (semver), published to Maven repository / CocoaPods / SPM; changelog; reproducible builds. |
-| Native code | NDK/C++ builds for several ABIs (arm64-v8a, armeabi-v7a, x86_64): matrix builds. |
-| Speed | Build cache, parallel matrix, only rebuild changed modules, ephemeral agents that scale to zero at night. |
+**Settings to know.** `maxSurge: 25%, maxUnavailable: 0` means: always keep full capacity, and add up to 25% extra pods during the rollout. A safe rollout needs **readiness probes**. Without them, Kubernetes sends traffic to pods that aren't ready, and a broken version gets full traffic. `kubectl rollout undo deployment/x` goes back to the previous ReplicaSet. With GitOps, roll back in Git instead.
 
 ---
 
-## 9. Making a slow pipeline fast (common question)
+## 8. Mobile and SDK build pipelines (their world; show you've thought about it)
 
-1. **Measure first**: which stage takes the time? (Jenkins stage view / GitLab job durations.)
-2. **Cache dependencies** keyed on lock files.
-3. **Docker layer caching**: order the Dockerfile so dependency installs come before `COPY . .`; use BuildKit cache (`--cache-from`, registry cache).
-4. **Parallelise**: split tests, matrix builds, `needs:` DAG.
-5. **Run only what changed**: path rules (`rules: changes:`), monorepo affected-targets.
-6. **Fail fast**: cheap checks first.
-7. **Faster runners / autoscaling agents**; avoid queueing.
-8. **Move deploy out of CI** to GitOps (your 10 → 2 min).
+[Likely] This is what their own pipelines probably involve. Present it as "here's how I'd approach it", not as your experience.
+
+**Android build.** Use Gradle with a cached `~/.gradle` folder. The cache key is a hash of the `*.gradle*` files and the wrapper properties. Run `./gradlew assembleRelease` for an APK or `bundleRelease` for an AAB. Pin the JDK version in the CI image.
+
+**Android signing.** The keystore and its passwords are the most valuable secrets. If they leak, anyone can publish an update that looks like it's yours. Keep them in a secret store (Secrets Manager or a Jenkins credentials file), give them only to the signing job, and never put them in the repository. With Play App Signing, Google keeps the real app-signing key, and CI only has an upload key.
+
+**Sealing step.** After the build, call `sealing.jar` with the auth key from the secret store. Use `-deploymode test` for QA builds and `release` for store builds. Then re-sign the app (or use `registered_key`). Check the signature with `apksigner verify --print-certs`.
+
+**iOS.** Needs macOS runners, because Xcode only runs on macOS. Use hosted macOS runners, or your own Mac minis or EC2 Mac instances. You also need code-signing certificates and provisioning profiles, usually managed with `fastlane match`, which stores them encrypted in a private repository or S3.
+
+**SDK releases.** Use version numbers (semver). Publish to a Maven repository, CocoaPods or Swift Package Manager. Keep a changelog. Make builds reproducible.
+
+**Native code.** NDK and C++ builds for several CPU types (arm64-v8a, armeabi-v7a, x86_64). Use matrix builds to build them in parallel.
+
+**Speed.** Use a build cache, run matrix builds in parallel, rebuild only the modules that changed, and use temporary agents that scale down to zero at night.
+
+---
+
+## 9. Making a slow pipeline fast (a common question)
+
+1. **Measure first.** Find which stage takes the time (Jenkins stage view, or GitLab job durations).
+2. **Cache dependencies,** with the cache key based on the lock files.
+3. **Use Docker layer caching.** In the Dockerfile, install dependencies before `COPY . .`. Use the BuildKit cache (`--cache-from`, or a registry cache).
+4. **Run things in parallel.** Split tests, use matrix builds, and use `needs:` to build a DAG.
+5. **Run only what changed.** Use path rules (`rules: changes:`), or "affected targets" in a monorepo.
+6. **Fail fast.** Run the cheap checks first.
+7. **Use faster runners, or agents that autoscale,** so jobs don't wait in a queue.
+8. **Move deployment out of CI and into GitOps.** That's your 10 minutes to 2.
 
 ---
 
 ## 10. Likely questions with model answers
 
-**Q1. Walk me through a CI/CD pipeline you built.** → Koko story (§3.3) in the before/what/result shape. 60-90 seconds, then stop.
+**Q1. "Walk me through a CI/CD pipeline you built."**
+Tell the Koko story from §3.3: before, what you changed, and the result. Keep it to 60-90 seconds, then stop.
 
-**Q2. Difference between continuous delivery and continuous deployment?** → Delivery: always deployable, prod needs approval. Deployment: auto to prod. "For BFSI customers I'd expect delivery with an approval gate."
+**Q2. "What's the difference between continuous delivery and continuous deployment?"**
+With continuous delivery, every build is ready to deploy, but production needs an approval. With continuous deployment, every change goes to production automatically. Add: "For banking customers I'd expect continuous delivery, with an approval gate."
 
-**Q3. How do you manage secrets in pipelines?** → Never in code or the pipeline file. CI secret store (Jenkins Credentials, GitLab masked+protected variables, GitHub environment secrets), scoped to the jobs/branches that need them; for cloud access, OIDC federation to short-lived role credentials; app secrets in AWS Secrets Manager, pulled at runtime. Rotate; audit with CloudTrail.
+**Q3. "How do you manage secrets in pipelines?"**
+Never in the code or the pipeline file. Use the CI tool's secret store: Jenkins Credentials, GitLab masked and protected variables, or GitHub environment secrets. Limit each secret to the jobs and branches that need it. For cloud access, use OIDC to get short-lived role credentials. Keep application secrets in AWS Secrets Manager and read them at runtime. Rotate secrets, and audit access with CloudTrail.
 
-**Q4. A build passes locally but fails in CI. How do you debug?** → Compare environments: tool versions (pin them in the CI image), env vars/secrets missing on that branch (protected variables!), clean checkout vs local untracked files, caches (clear and rerun), network access from runners, file path case sensitivity, timezone/locale. Reproduce by running the CI image locally: `docker run -it <ci-image> bash`.
+**Q4. "A build passes on my laptop but fails in CI. How do you debug it?"**
+Compare the two environments:
+- Tool versions. Pin them in the CI image.
+- Environment variables or secrets missing on that branch. Protected variables are a common cause.
+- A clean checkout in CI versus untracked files on your laptop.
+- Caches. Clear them and run again.
+- Network access from the runners.
+- Upper and lower case in file paths.
+- Time zone and locale.
 
-**Q5. How do you roll back a bad deployment?** → GitOps: `git revert` the tag bump → Argo CD syncs the old version. Kubernetes native: `kubectl rollout undo`. Database migrations must be backward compatible (expand/contract) or rollback breaks; that's the hard part.
+To reproduce it, run the CI image on your machine: `docker run -it <ci-image> bash`.
 
-**Q6. Jenkins controller is slow / disk full.** → Builds running on the controller (set executors to 0), no build discarder, huge workspaces, too many plugins, JVM heap. Fix with log rotation, ephemeral agents, `JAVA_OPTS` heap sizing, plugin cleanup, backup of `$JENKINS_HOME`.
+**Q5. "How do you roll back a bad deployment?"**
+With GitOps, run `git revert` on the commit that changed the tag, and Argo CD deploys the old version. In plain Kubernetes, use `kubectl rollout undo`. The hard part is database migrations. They must be backward-compatible (the "expand and contract" approach), or the rollback breaks.
 
-**Q7. cache vs artifacts in GitLab?** → Cache: speed-up between pipelines, may be missing. Artifacts: guaranteed output passed to later jobs in the same pipeline, downloadable, expires.
+**Q6. "The Jenkins controller is slow, or its disk is full."**
+Likely causes: builds running on the controller (set its executors to 0), no build discarder, huge workspaces, too many plugins, or the Java heap is too small. Fixes: log rotation, temporary agents, sizing the heap with `JAVA_OPTS`, removing unused plugins, and backing up `$JENKINS_HOME`.
 
-**Q8. How do you prevent a feature branch from deploying to prod or reading prod secrets?** → Protected branches + protected variables/environments, rules on branch, required reviewers, OIDC trust policy restricted to `ref:refs/heads/main`.
+**Q7. "What's the difference between cache and artifacts in GitLab?"**
+A cache speeds up later pipelines, but it might be missing. Artifacts are guaranteed output, passed to later jobs in the same pipeline. You can download them, and they expire.
 
-**Q9. How would you build CI for an Android SDK + a backend service in one company?** → Two pipeline templates (shared library / reusable workflow), Android: Gradle cache, unit tests, lint, build AAR, sign, publish to Maven repo; backend: test, SAST, image build, scan, push, GitOps deploy. Common: secrets in a vault, SHA-pinned actions, artifact versioning, Slack notifications.
+**Q8. "How do you stop a feature branch from deploying to production or reading production secrets?"**
+Use protected branches together with protected variables and environments. Add branch rules to the jobs and require reviewers. In the OIDC trust policy, allow only `ref:refs/heads/main`.
 
-**Q10. What is GitOps and why use it?** → Desired state in Git, agent in cluster reconciles. Benefits: audit trail, easy rollback, drift detection, no cluster credentials in CI, same process for every env. Your 10 → 2 min.
+**Q9. "How would you build CI for an Android SDK and a backend service in the same company?"**
+Two pipeline templates, shared as a library or reusable workflow.
+- Android: Gradle cache, unit tests, lint, build the AAR, sign it, and publish it to a Maven repository.
+- Backend: tests, SAST, build the image, scan it, push it, and deploy with GitOps.
+- Shared by both: secrets in a vault, actions pinned by SHA, versioned artifacts, and Slack notifications.
 
-**Q11. How do you version artifacts?** → Immutable tag = commit SHA for every build; semver tag (`v1.4.0`) for releases, mapped to the same digest. Never deploy `latest`. ECR tag immutability on.
+**Q10. "What is GitOps, and why use it?"**
+The desired state is stored in Git, and an agent in the cluster applies it. The benefits: an audit trail, easy rollback, drift detection, no cluster credentials in CI, and the same process for every environment. Mention your 10 minutes to 2.
 
-**Q12. Your pipeline needs to deploy to Seoul and Mumbai regions.** → Build once, push to ECR in one region with **ECR cross-region replication** to the other (or push to both); GitOps repo has an overlay per region; ApplicationSet generates one Argo CD Application per cluster; roll out region by region (canary region first), watch metrics, then the next.
+**Q11. "How do you version artifacts?"**
+Every build gets an immutable tag: the commit SHA. Releases also get a version tag like `v1.4.0`, which points to the same image digest. Never deploy `latest`. Turn on tag immutability in ECR.
+
+**Q12. "Your pipeline needs to deploy to Seoul and Mumbai."**
+Build once. Push to ECR in one Region and use ECR cross-Region replication to copy it to the other (or push to both). The GitOps repository has a folder (overlay) for each Region. An ApplicationSet creates one Argo CD Application per cluster. Roll out one Region at a time: start with one as a canary, watch the metrics, then do the next.
