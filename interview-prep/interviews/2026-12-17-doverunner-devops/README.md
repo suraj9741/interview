@@ -2,9 +2,16 @@
 
 ![What DoveRunner sells and what its DevOps engineer keeps running](diagrams/dv-01-company-and-role.drawio.svg)
 
-**The uncomfortable truth first:** the JD header says **7-10 years** and you have 6+ total (5.7 in DevOps/SRE). They shortlisted you anyway, so the resume passed; round 1 now decides whether your **depth** makes up for the years. Depth here means two things: you answer with **your own projects and numbers** instead of textbook lines, and you show a **method** on scenario questions. Your last three interviews went wrong on recall, not knowledge, so read each file **and then say the model answers out loud**. A mock interview comes later, when you ask for it.
+**The uncomfortable truth first:** the JD asks for **7-10 years**, and you have 6+ years in total (5.7 in DevOps/SRE). They shortlisted you anyway, so your resume passed. Round 1 now decides whether your **depth** makes up for the missing years.
 
-Applied 9 Dec through Uplers (Ruhi Saiyed); company confirmed as **DoveRunner** (formerly INKA Entworks / AppSealing / PallyCon), https://doverunner.com/.
+Depth here means two things:
+
+- You answer with **your own projects and numbers**, not textbook lines.
+- You show a clear **method** when you answer scenario questions.
+
+Your last three interviews went wrong because you could not recall what you knew, not because you did not know it. So read each chapter **and then say the model answers out loud**. A mock interview comes later, when you ask for it.
+
+You applied on 9 Dec through Uplers (Ruhi Saiyed). The company is confirmed as **DoveRunner** (formerly INKA Entworks / AppSealing / PallyCon), https://doverunner.com/.
 
 ## The JD in one table
 
@@ -20,7 +27,15 @@ Applied 9 Dec through Uplers (Ruhi Saiyed); company confirmed as **DoveRunner** 
 
 ## Files (read in this order)
 
-**Start with 14.** Suraj's notes from people who sat this round (14 Dec) say they asked: past experience in the first person, an architecture diagram of your past company, CI/CD, Terraform, SNS/SQS/Lambda, scenarios, GuardDuty, resume questions and Python coding. Chapter 14 covers those directly; the other chapters go deeper.
+**Start with chapter 14.** Suraj's notes (14 Dec) from people who sat this round say they were asked about:
+
+- their past experience, told in the first person ("I");
+- an architecture diagram of their past company;
+- CI/CD, Terraform, and SNS/SQS/Lambda;
+- scenarios and GuardDuty;
+- questions about their resume, and Python coding.
+
+Chapter 14 covers these directly. The other chapters go deeper.
 
 | # | File | What's inside | Time |
 |---|---|---|---|
@@ -39,11 +54,16 @@ Applied 9 Dec through Uplers (Ruhi Saiyed); company confirmed as **DoveRunner** 
 | 12 | [Scenarios and behavioural](12-scenarios-and-behavioural.md) | The 5-step method, 12 technical scenarios, 10 STAR answers from your projects, phrases that help | 1.5 h |
 | 13 | [Last-night revision](13-last-night-revision.md) | One page: your numbers, definitions, flags, gap lines | 15 min |
 
-**Labs (all run and checked on 12 Dec 2026):** [labs/bash/](labs/bash/) (4 scripts + sample log; shellcheck clean), [labs/python/](labs/python/) (log report, boto3 snapshot cleaner, 12 interview problems, SQS Lambda handler; all unit tests pass, the last two added 14 Dec), [labs/go/](labs/go/) (concurrent health checker; `go vet` clean), [labs/terraform/](labs/terraform/) (two-region VPC module; `terraform validate` + `fmt -check` pass).
+**Labs (all run and checked on 12 Dec 2026):**
+
+- [labs/bash/](labs/bash/) has 4 scripts and a sample log. They pass shellcheck.
+- [labs/python/](labs/python/) has the log report, the boto3 snapshot cleaner, 12 interview problems and an SQS Lambda handler. All unit tests pass. The last two were added on 14 Dec.
+- [labs/go/](labs/go/) has a concurrent health checker. It passes `go vet`.
+- [labs/terraform/](labs/terraform/) has a two-region VPC module. It passes `terraform validate` and `fmt -check`.
 
 ## Study plan: Monday evening to Thursday (redone 14 Dec)
 
-Nothing was read before Monday, so the plan restarts Monday 6 PM, and chapter 14 (their past questions) leads every day. The interview time isn't known yet; adjust Thursday when you hear.
+Nothing was read before Monday, so the plan restarts on Monday at 6 PM. Chapter 14 (their past questions) comes first every day. The interview time is not known yet, so adjust Thursday when you hear.
 
 | Day | Main blocks | Say / draw out loud |
 |---|---|---|
@@ -52,12 +72,12 @@ Nothing was read before Monday, so the plan restarts Monday 6 PM, and chapter 14
 | **Wed 16, 9 AM-10 PM** | 14 §4 GuardDuty + 10 Security, 12 Scenarios (answer before reading), 14 §6 resume questions, Python other 6, 05 AWS, 09 Observability stories | 13 revision sheet; final Koko drawing; sleep by 11 PM |
 | **Thu 17** | 13 once, intro once, Koko once, two questions for them | Interview |
 
-If you run late, skip in this order: Go part of 08, 11 Linux/networking, 03 beyond multi-stage, 10 §6-7. **Never skip chapter 14** or saying answers out loud.
+If you fall behind, skip things in this order: first the Go part of 08, then 11 (Linux and networking), then everything in 03 after multi-stage builds, then 10 §6-7. **Never skip chapter 14**, and never skip saying the answers out loud.
 
 ## Diagrams
 
-All 15 diagrams live in [diagrams/](diagrams/) (draw.io `.drawio.svg`, editable in draw.io, generated by `tools/diagrams_doverunner.py`).
+All 15 diagrams are in [diagrams/](diagrams/). They are draw.io `.drawio.svg` files, so you can edit them in draw.io. They are generated by `tools/diagrams_doverunner.py`.
 
 ## Sources
 
-DoveRunner [rebrand press release](https://doverunner.com/press-release/inka-entworks-appsealing-and-pallycon-announce-rebranding-and-name-change-to-doverunner/), [license service](https://doverunner.com/content-security/license-service), [AWS Media blog on DoveRunner Multi-DRM](https://aws.amazon.com/blogs/media/how-doverunner-multi-drm-cloud-integrates-with-aws-media-services), [Android CI/CD integration](https://docs.doverunner.com/mobile-app-security/android/cicd/how-to-integrate-with-cicd-pipeline/), [Jenkins integration](https://docs.doverunner.com/mobile-app-security/android/cicd/jenkins-integration.md), [CI/CD overview](https://docs.doverunner.com/mobile-app-security/cicd), [Trivy advisory GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23). Read 12 Dec 2026. Company infrastructure beyond these pages is inference and is tagged [Likely]/[Guessing] in the notes.
+DoveRunner [rebrand press release](https://doverunner.com/press-release/inka-entworks-appsealing-and-pallycon-announce-rebranding-and-name-change-to-doverunner/), [license service](https://doverunner.com/content-security/license-service), [AWS Media blog on DoveRunner Multi-DRM](https://aws.amazon.com/blogs/media/how-doverunner-multi-drm-cloud-integrates-with-aws-media-services), [Android CI/CD integration](https://docs.doverunner.com/mobile-app-security/android/cicd/how-to-integrate-with-cicd-pipeline/), [Jenkins integration](https://docs.doverunner.com/mobile-app-security/android/cicd/jenkins-integration.md), [CI/CD overview](https://docs.doverunner.com/mobile-app-security/cicd), [Trivy advisory GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23). These were read on 12 Dec 2026. Anything about the company's infrastructure that is not on these pages is a guess, and it is tagged [Likely] or [Guessing] in the notes.

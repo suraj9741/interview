@@ -2,46 +2,60 @@
 
 ![Security gates along the pipeline: code → build → registry → deploy → runtime](diagrams/dv-10-devsecops-gates.drawio.svg)
 
-**Why this file exists although the JD doesn't list security tools:** DoveRunner sells protection to banks, fintechs and game studios. Their own pipeline signs and seals other companies' apps and their license service holds content keys. An interviewer there will judge you on whether security is a reflex in your answers. Your gaps file says don't claim Trivy/Snyk/Vault, so this note teaches the concepts and what you *did* do.
+**Why this chapter exists, even though the JD lists no security tools:** DoveRunner sells protection to banks, fintechs and game studios. Their own pipeline signs and seals other companies' apps, and their license service holds content keys. An interviewer there will judge whether security comes naturally in your answers. Your gaps file says not to claim Trivy, Snyk or Vault, so this chapter teaches the concepts and what you actually *did*.
 
-**Your evidence:** AWS **Secrets Manager integrated with Kubernetes**, **IAM + IAM Identity Center** role-based access, **API and network security through access control and port hardening**, **SonarCloud** static analysis (Koko); Ansible **system hardening** (Perfios).
+**What you can show from your own work:**
+
+- At Koko you integrated **AWS Secrets Manager with Kubernetes**.
+- You set up role-based access with **IAM and IAM Identity Center**.
+- You did **API and network security through access control and port hardening**.
+- You used **SonarCloud** for static analysis at Koko.
+- At Perfios you did **system hardening** with Ansible.
 
 ---
 
 ## 1. Vocabulary (use the right words)
 
-| Term | Meaning | Tools (✓ = on your resume) |
+Tools marked ✓ are on your resume.
+
+| Term | What it means | Example tools |
 |---|---|---|
-| **SAST** | Static analysis of **source code** for bugs/vulnerabilities (SQL injection patterns, hard-coded secrets) | **SonarCloud ✓**, Semgrep, CodeQL |
-| **SCA** | Software composition analysis: known CVEs in **dependencies** | Dependabot, Snyk, OWASP Dependency-Check, Trivy (fs mode) |
-| **Secret scanning** | Find keys/tokens committed to Git | gitleaks, trufflehog, GitHub push protection |
-| **Container/image scanning** | CVEs in OS packages + libraries inside the image | Trivy, Grype, **Amazon ECR scanning** (basic, or enhanced via Inspector) |
-| **IaC scanning** | Misconfigurations in Terraform/K8s YAML | checkov, tfsec/Trivy config, kube-linter |
-| **DAST** | Testing the **running** app from outside | OWASP ZAP, Burp |
-| **SBOM** | Software Bill of Materials: list of every component in an artifact | Syft, Trivy (`--format cyclonedx`) |
-| **Signing / provenance** | Prove an artifact came from your pipeline and wasn't altered | Sigstore **cosign**, SLSA provenance |
-| **Admission control** | Block non-compliant workloads at deploy time | Pod Security Admission, Kyverno, OPA Gatekeeper |
-| **Runtime security** | Detect suspicious behaviour in running containers | Falco, GuardDuty EKS Runtime Monitoring |
-| **RASP** | Runtime application self-protection inside the app itself | **This is DoveRunner's product** (anti-tamper, anti-debug, root/jailbreak detection inside mobile apps) |
+| **SAST** | Static analysis of **source code** to find bugs and vulnerabilities, such as SQL injection patterns or hard-coded secrets | **SonarCloud ✓**, Semgrep, CodeQL |
+| **SCA** | Software composition analysis: finds known CVEs in your **dependencies** | Dependabot, Snyk, OWASP Dependency-Check, Trivy (fs mode) |
+| **Secret scanning** | Finds keys and tokens committed to Git | gitleaks, trufflehog, GitHub push protection |
+| **Container / image scanning** | Finds CVEs in the OS packages and libraries inside an image | Trivy, Grype, **Amazon ECR scanning** (basic, or enhanced through Inspector) |
+| **IaC scanning** | Finds misconfigurations in Terraform or Kubernetes YAML | checkov, tfsec / Trivy config, kube-linter |
+| **DAST** | Tests the **running** app from the outside | OWASP ZAP, Burp |
+| **SBOM** | Software Bill of Materials: a list of every component inside an artifact | Syft, Trivy (`--format cyclonedx`) |
+| **Signing / provenance** | Proves that an artifact came from your pipeline and was not changed | Sigstore **cosign**, SLSA provenance |
+| **Admission control** | Blocks workloads that break the rules when they are deployed | Pod Security Admission, Kyverno, OPA Gatekeeper |
+| **Runtime security** | Detects suspicious behaviour in running containers | Falco, GuardDuty EKS Runtime Monitoring |
+| **RASP** | Runtime application self-protection, built inside the app itself | **This is DoveRunner's product**: anti-tamper, anti-debug, and root or jailbreak detection inside mobile apps |
 
 ---
 
 ## 2. Supply-chain security: the theme of 2025-2026
 
-The attacks that matter to a DevOps engineer recently all came **through the pipeline**, not the app:
+The attacks that mattered most to DevOps engineers recently all came in **through the pipeline**, not through the app.
 
-| Incident | What happened | Lesson |
-|---|---|---|
-| **tj-actions/changed-files** (Mar 2025) | A popular GitHub Action's tags were repointed to code that dumped CI secrets into logs | Pin actions to commit SHAs |
-| **Trivy / trivy-action / setup-trivy** (19-20 Mar 2026, CVE-2026-33634) | Attackers force-pushed 76 of 77 `trivy-action` tags and published a malicious Trivy **v0.69.4** binary (also on Docker Hub/GHCR/ECR Public); the payload read runner memory and swept SSH/cloud/Kubernetes credentials, exfiltrating to a typo-squatted domain | Even **security tools** are attack vectors: pin by SHA/digest, verify checksums/signatures, least-privilege CI tokens, rotate secrets after exposure. Safe versions per advisory: Trivy v0.69.2-0.69.3, trivy-action v0.35.0, setup-trivy v0.2.6. [Certain: [GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)] |
-| xz-utils backdoor (Mar 2024) | A maintainer account inserted a backdoor into a compression library used by sshd on some distros | Dependency trust; reproducible builds; SBOMs to answer "are we affected?" fast |
+**tj-actions/changed-files (March 2025).** The tags of a popular GitHub Action were moved to point at code that dumped CI secrets into the build logs. The lesson: pin actions to commit SHAs, not tags.
 
-**What a hardened pipeline looks like (the diagram):**
-1. **Code:** branch protection, required reviews, signed commits optional, secret scanning + push protection, SAST (SonarCloud) and SCA on every PR.
-2. **Build:** ephemeral runners (no state leaking between builds), pinned base images by digest, pinned actions/plugins, OIDC to cloud (no static keys), minimal `GITHUB_TOKEN` permissions.
-3. **Artifact:** image scan (fail on fixable HIGH/CRITICAL), SBOM generated and stored, image **signed** with cosign, pushed to ECR with tag immutability.
-4. **Deploy:** admission policy verifies signature + registry allow-list + no `:latest` + non-root + resource limits; GitOps so only Git changes reach prod.
-5. **Runtime:** least-privilege IAM per pod (IRSA/Pod Identity), NetworkPolicies, read-only root FS, GuardDuty/Falco, CloudTrail, patch cadence (rebuild images weekly for base-image fixes).
+**Trivy, trivy-action and setup-trivy (19-20 March 2026, CVE-2026-33634).**
+
+- Attackers force-pushed 76 of the 77 `trivy-action` tags, and published a malicious Trivy **v0.69.4** binary. It was also on Docker Hub, GHCR and ECR Public.
+- The payload read the CI runner's memory and collected SSH, cloud and Kubernetes credentials. It sent them to a look-alike (typo-squatted) domain.
+- The lesson: even **security tools** can be the way in. Pin by SHA or digest, verify checksums and signatures, give CI tokens the least privilege, and rotate secrets after any exposure.
+- The safe versions in the advisory are Trivy v0.69.2-0.69.3, trivy-action v0.35.0 and setup-trivy v0.2.6. [Certain: [GHSA-69fq-xp46-6x23](https://github.com/aquasecurity/trivy/security/advisories/GHSA-69fq-xp46-6x23)]
+
+**xz-utils backdoor (March 2024).** A maintainer account inserted a backdoor into a compression library that sshd used on some Linux distros. The lesson: think about how far you trust dependencies, use reproducible builds, and keep SBOMs so you can answer "are we affected?" quickly.
+
+**What a hardened pipeline looks like (the diagram), stage by stage:**
+
+1. **Code.** Use branch protection and required reviews. Signed commits are optional. Turn on secret scanning with push protection. Run SAST (SonarCloud) and SCA on every pull request.
+2. **Build.** Use ephemeral runners, so no state leaks from one build to the next. Pin base images by digest, and pin actions and plugins. Use OIDC to get cloud access, so there are no static keys. Give `GITHUB_TOKEN` the minimum permissions.
+3. **Artifact.** Scan the image and fail on HIGH or CRITICAL issues that have a fix. Generate and store an SBOM. **Sign** the image with cosign. Push it to ECR with tag immutability turned on.
+4. **Deploy.** An admission policy checks the signature and an allow-list of registries, and rejects `:latest`, root containers and pods without resource limits. Use GitOps, so only changes made in Git reach production.
+5. **Runtime.** Give each pod least-privilege IAM (IRSA or Pod Identity). Use NetworkPolicies and a read-only root filesystem. Run GuardDuty or Falco, and keep CloudTrail on. Patch on a schedule: rebuild images every week to pick up base-image fixes.
 
 ---
 
@@ -51,30 +65,37 @@ The attacks that matter to a DevOps engineer recently all came **through the pip
 
 > "At Koko I integrated **AWS Secrets Manager with Kubernetes**, so application credentials lived in Secrets Manager and pods received them at runtime instead of from manifests or Git. Access was through IAM: each service's role could read only its own secrets."
 
-### How it works (both common mechanisms; say which one you used if you remember)
+### How it works (there are two common ways; say which one you used if you remember)
 
-| Mechanism | How | Note |
-|---|---|---|
-| **Secrets Store CSI Driver + AWS provider (ASCP)** | A `SecretProviderClass` lists the Secrets Manager secrets; the CSI driver mounts them as files in the pod; optional sync to a K8s Secret for env vars | Pod's IAM role (IRSA/Pod Identity) must allow `secretsmanager:GetSecretValue` on those ARNs |
-| **External Secrets Operator** | `ExternalSecret` CRD → operator reads Secrets Manager → creates/refreshes a K8s Secret | GitOps-friendly: only the reference lives in Git |
+**Secrets Store CSI Driver with the AWS provider (ASCP).**
 
-### Vault (gap: concepts only)
+- A `SecretProviderClass` lists which Secrets Manager secrets the pod needs.
+- The CSI driver mounts them as files inside the pod. It can also copy them into a Kubernetes Secret if the app needs environment variables.
+- The pod's IAM role (IRSA or Pod Identity) must allow `secretsmanager:GetSecretValue` on those secret ARNs.
 
-"I haven't run HashiCorp Vault. I know its model: a central secrets service with auth methods (Kubernetes service account, AWS IAM, OIDC), policies per path, **dynamic secrets** (it creates a short-lived DB user per app and revokes it on expiry), leases and renewal, transit encryption-as-a-service, and an audit log. Secrets Manager covers the static-secret and rotation part on AWS; Vault adds dynamic secrets and works across clouds."
+**External Secrets Operator.**
+
+- You create an `ExternalSecret` custom resource.
+- The operator reads the value from Secrets Manager, and creates and refreshes a Kubernetes Secret.
+- It suits GitOps, because only the reference to the secret lives in Git.
+
+### Vault (a gap: concepts only)
+
+**What to say:** "I haven't run HashiCorp Vault. I know its model: a central secrets service with auth methods (Kubernetes service account, AWS IAM, OIDC), policies per path, **dynamic secrets** (it creates a short-lived DB user per app and revokes it on expiry), leases and renewal, transit encryption-as-a-service, and an audit log. Secrets Manager covers the static-secret and rotation part on AWS; Vault adds dynamic secrets and works across clouds."
 
 ### Rules to say in any secrets answer
 
-1. Never in Git, images, Dockerfiles (`ARG`/`ENV`), CI logs, or Terraform tfvars in the repo.
-2. Least privilege: one secret per service, readable only by that service's role.
-3. **Rotation** (Secrets Manager rotation Lambda for RDS) and apps that re-read secrets.
-4. Audit: CloudTrail `GetSecretValue` events.
-5. If leaked: **revoke/rotate first**, then remove from history (rewriting Git history doesn't un-leak it: forks and clones exist), then find how it happened.
+1. Never put secrets in Git, in images, in Dockerfiles (`ARG` or `ENV`), in CI logs, or in Terraform tfvars files inside the repo.
+2. Use least privilege: one secret per service, readable only by that service's role.
+3. **Rotate secrets.** For RDS, Secrets Manager can rotate with a Lambda function. The apps must re-read the secret after rotation.
+4. Audit access with CloudTrail `GetSecretValue` events.
+5. If a secret leaks, **revoke or rotate it first**. Then remove it from history. Rewriting Git history does not undo the leak, because forks and clones already exist. Finally, find out how it happened.
 
 ---
 
 ## 4. Image scanning: Trivy concept and lab
 
-**You have not used Trivy in a job.** If you want to say "I've practised it", run this before Thursday (on your Ubuntu playground `~/Documents/study/inter-view`, not the notes repo). Check the version first: avoid v0.69.4-0.69.6, which were the compromised builds.
+**You have not used Trivy in a job.** If you want to say "I've practised it", run this before Thursday. Do it in your Ubuntu playground (`~/Documents/study/inter-view`), not in the notes repo. Check the version first, and avoid v0.69.4 to v0.69.6, which were the compromised builds.
 
 ```bash
 # install from the official apt repo (see trivy.dev docs for the current repo line), then:
@@ -84,81 +105,106 @@ trivy fs --scanners vuln,secret,misconfig .
 trivy config ./k8s/                      # misconfigurations in YAML/Terraform
 ```
 
-| Flag | Meaning | Without it |
-|---|---|---|
-| `image <ref>` | Scan an image's OS packages and language dependencies | |
-| `--severity HIGH,CRITICAL` | Report only these levels | Hundreds of LOW/MEDIUM findings drown the real ones |
-| `--ignore-unfixed` | Skip CVEs with no fixed version yet (nothing you can do now) | Builds fail on issues you can't fix |
-| `--exit-code 1` | Exit 1 when findings remain: **this is what makes it a CI gate** | Exit 0 always; the scan is just a report and the pipeline continues |
-| `fs .` | Scan a directory (lock files, secrets, IaC) | |
-| `--format json` / `cyclonedx` | Machine output / SBOM | Table only |
-| `.trivyignore` | Accept specific CVEs with a justification | |
+**What each part does, and what happens without it:**
 
-**The answer to "how would you add image scanning to the pipeline?":** after build, before push (or scan in the registry), fail on fixable HIGH/CRITICAL, publish the report as an artifact, allow documented exceptions with expiry, and rescan images already in production nightly because new CVEs appear for old images. On AWS, **ECR enhanced scanning** (Amazon Inspector) rescans continuously.
+- **`image <ref>`** scans an image's OS packages and language dependencies.
+- **`--severity HIGH,CRITICAL`** reports only these two levels. Without it, hundreds of LOW and MEDIUM findings hide the important ones.
+- **`--ignore-unfixed`** skips CVEs that have no fixed version yet, because there is nothing you can do about them now. Without it, builds fail on issues you cannot fix.
+- **`--exit-code 1`** makes Trivy exit with 1 when findings remain. **This is what turns the scan into a CI gate.** Without it, Trivy always exits with 0, so the scan is only a report and the pipeline carries on.
+- **`fs .`** scans a directory: lock files, secrets and IaC files.
+- **`--format json`** gives machine-readable output, and **`--format cyclonedx`** produces an SBOM. Without a format, you only get a table.
+- **`.trivyignore`** lists specific CVEs that you have accepted, each with a reason.
+
+**The answer to "How would you add image scanning to the pipeline?":** Scan after the build and before the push, or scan in the registry. Fail the build on HIGH or CRITICAL issues that have a fix. Publish the report as a build artifact. Allow documented exceptions that expire. Rescan the images already running in production every night, because new CVEs are found in old images. On AWS, **ECR enhanced scanning** (Amazon Inspector) rescans continuously.
 
 ---
 
 ## 5. Kubernetes security checklist
 
-| Layer | Control |
+| Layer | Controls |
 |---|---|
-| API access | EKS access entries / IAM Identity Center SSO → K8s groups; RBAC least privilege; no shared admin kubeconfigs; private API endpoint or restricted public CIDRs |
-| Workload identity | IRSA / Pod Identity per service account; block pod access to the node's instance metadata (IMDSv2 with hop limit 1) so pods can't steal the node role |
-| Pod hardening | Pod Security Admission **restricted** (non-root, no privilege escalation, drop ALL capabilities, seccomp RuntimeDefault, no hostPath/hostNetwork) |
-| Network | NetworkPolicies default-deny per namespace; security groups for pods where needed |
-| Images | Private registry allow-list, signature verification, no `:latest`, scanning |
-| Secrets | KMS envelope encryption for etcd, external secrets store, RBAC on `secrets` |
-| Nodes | Minimal OS (Bottlerocket / Auto Mode managed AMIs), patched via node replacement, SSM instead of SSH |
-| Audit | EKS control-plane audit logs to CloudWatch, GuardDuty EKS protection |
+| API access | EKS access entries, or IAM Identity Center SSO mapped to Kubernetes groups. RBAC with least privilege. No shared admin kubeconfigs. A private API endpoint, or a public one limited to known CIDRs. |
+| Workload identity | IRSA or Pod Identity for each service account. Stop pods from reading the node's instance metadata (IMDSv2 with hop limit 1), so a pod cannot steal the node's role. |
+| Pod hardening | Pod Security Admission at **restricted**: non-root, no privilege escalation, drop ALL capabilities, seccomp RuntimeDefault, no hostPath or hostNetwork. |
+| Network | A default-deny NetworkPolicy in each namespace. Security groups for pods where needed. |
+| Images | An allow-list of private registries, signature verification, no `:latest`, and scanning. |
+| Secrets | KMS envelope encryption for etcd, an external secrets store, and RBAC on `secrets`. |
+| Nodes | A minimal OS (Bottlerocket, or the managed AMIs in Auto Mode). Patch by replacing nodes. Use SSM instead of SSH. |
+| Audit | Send EKS control-plane audit logs to CloudWatch, and turn on GuardDuty EKS protection. |
 
 ---
 
 ## 6. AWS security services (one line each)
 
-| Service | One line |
+| Service | What it does |
 |---|---|
-| IAM / Identity Center | Who can do what; SSO for humans |
-| Organizations SCPs | Guardrails across accounts (deny disabling CloudTrail, deny unused regions) |
-| KMS / CloudHSM | Managed keys / dedicated HSM (FIPS 140-3 L3) |
-| Secrets Manager | Secrets with rotation |
-| CloudTrail | API audit log |
-| GuardDuty | Threat detection from CloudTrail, VPC Flow Logs, DNS logs, EKS audit/runtime |
-| Inspector | Vulnerability scanning for EC2, ECR images, Lambda |
-| Security Hub | Aggregates findings, CIS/AWS foundational benchmarks |
-| Config | Resource configuration history + compliance rules |
-| WAF / Shield | Layer 7 filtering, rate limiting / DDoS protection |
-| Macie | Sensitive data discovery in S3 |
+| IAM / Identity Center | Controls who can do what. Identity Center gives humans SSO. |
+| Organizations SCPs | Guardrails across all accounts, for example "deny turning off CloudTrail" or "deny unused regions". |
+| KMS / CloudHSM | KMS manages keys for you. CloudHSM gives you a dedicated HSM (FIPS 140-3 Level 3). |
+| Secrets Manager | Stores secrets and rotates them. |
+| CloudTrail | An audit log of API calls. |
+| GuardDuty | Detects threats using CloudTrail, VPC Flow Logs, DNS logs, and EKS audit and runtime data. |
+| Inspector | Scans EC2, ECR images and Lambda for vulnerabilities. |
+| Security Hub | Collects findings in one place and checks CIS and AWS Foundational benchmarks. |
+| Config | Keeps the configuration history of resources and checks them against compliance rules. |
+| WAF / Shield | WAF filters layer 7 traffic and does rate limiting. Shield protects against DDoS. |
+| Macie | Finds sensitive data in S3. |
 
 ---
 
 ## 7. Mobile-app and DRM specifics (show you understand their domain)
 
-| Topic | What to know |
-|---|---|
-| **Code signing** | Android APK/AAB signed with a keystore (apksigner, v2/v3 schemes); iOS with certificates + provisioning profiles. Sealing modifies the binary, so it must be **re-signed** after sealing (their CLI's `-app_signing` option). Signing keys are top-tier secrets: HSM or tightly controlled secret store, access audited, never on developer laptops. |
-| Play App Signing | Google holds the app-signing key; developers upload with an upload key (rotatable if leaked). |
-| Tamper / repackaging | Attackers decompile (apktool, jadx), modify, re-sign with their own key, redistribute. Protection: obfuscation, integrity checks (signature/hash), anti-debug, root/emulator detection: DoveRunner's product. |
-| DRM | Content encrypted with keys (CENC/AES), license server issues keys to authorised devices after token checks. Widevine (Google), FairPlay (Apple), PlayReady (Microsoft). **SPEKE** = the API between packagers (AWS MediaPackage/MediaConvert) and the key provider. License service availability = video starts; it is customer-facing and latency-critical. |
-| Key custody | Keys in KMS/HSM, envelope encryption, per-tenant isolation, rotation, audit. |
+**Code signing.**
 
-Don't lecture them on their product. One sentence that shows you get *why* their infrastructure must be secure is enough.
+- Android APK and AAB files are signed with a keystore, using apksigner and the v2 or v3 signing schemes. iOS apps are signed with certificates and provisioning profiles.
+- Sealing changes the binary, so the app must be **signed again** after sealing. Their CLI has the `-app_signing` option for this.
+- Signing keys are top-level secrets. Keep them in an HSM or a tightly controlled secret store, audit every access, and never keep them on developer laptops.
+
+**Play App Signing.** Google holds the app-signing key. Developers upload with a separate upload key, which can be replaced if it leaks.
+
+**Tampering and repackaging.** Attackers decompile an app (with apktool or jadx), change it, sign it again with their own key, and redistribute it. The protections are obfuscation, integrity checks (of the signature or a hash), anti-debug, and root or emulator detection. This is exactly DoveRunner's product.
+
+**DRM.**
+
+- Content is encrypted with keys (CENC or AES). A license server gives the keys only to authorised devices, after checking a token.
+- The main DRM systems are Widevine (Google), FairPlay (Apple) and PlayReady (Microsoft).
+- **SPEKE** is the API between packagers (AWS MediaPackage or MediaConvert) and the key provider.
+- If the license service is down, videos do not start. So it faces customers directly, and its latency is critical.
+
+**Key custody.** Keep keys in KMS or an HSM. Use envelope encryption, isolate each tenant, rotate keys, and audit their use.
+
+Do not lecture them about their own product. One sentence that shows you understand *why* their infrastructure must be secure is enough.
 
 ---
 
 ## 8. Likely questions with model answers
 
-**Q1. How do you manage secrets in Kubernetes?** → §3: Secrets Manager + CSI/External Secrets, IRSA scoping, KMS encryption at rest, RBAC on secrets, rotation, nothing in Git.
+**Q1. How do you manage secrets in Kubernetes?**
+Use §3. Keep secrets in Secrets Manager and deliver them with the CSI driver or External Secrets. Limit access with IRSA. Encrypt at rest with KMS, restrict `secrets` with RBAC, rotate them, and keep nothing in Git.
 
-**Q2. What security checks would you put in a CI/CD pipeline?** → Diagram/§2: secret scanning, SAST (SonarCloud), SCA, IaC scan, image scan with exit code gate, SBOM, signing, admission verification; plus pipeline hardening (OIDC, pinned actions, ephemeral runners).
+**Q2. What security checks would you put in a CI/CD pipeline?**
+Use the diagram and §2: secret scanning, SAST (SonarCloud), SCA, IaC scanning, an image scan that fails the build through its exit code, an SBOM, image signing, and signature checks at admission. Also harden the pipeline itself with OIDC, pinned actions and ephemeral runners.
 
-**Q3. A developer committed an AWS access key to GitHub. What do you do?** → Immediately **deactivate and delete the key** in IAM (bots scan GitHub within minutes); check CloudTrail for activity by that key; rotate anything else exposed; remove from code; add secret scanning/push protection; move the workload to roles/OIDC so no long-lived key exists.
+**Q3. A developer committed an AWS access key to GitHub. What do you do?**
 
-**Q4. How do you harden a Docker image?** → [03 Q4](03-docker.md#7-likely-questions-with-model-answers).
+1. Immediately **deactivate and delete the key** in IAM. Bots scan GitHub for keys within minutes.
+2. Check CloudTrail for anything done with that key.
+3. Rotate anything else that was exposed.
+4. Remove the key from the code.
+5. Turn on secret scanning and push protection.
+6. Move the workload to IAM roles or OIDC, so no long-lived key exists at all.
 
-**Q5. Least privilege in practice?** → Start from zero, add the specific actions/resources the app needs (CloudTrail/Access Analyzer), conditions, separate roles per service and per environment, review periodically, SCP guardrails.
+**Q4. How do you harden a Docker image?**
+See [03 Q4](03-docker.md#7-likely-questions-with-model-answers).
 
-**Q6. What is a supply-chain attack and how do you defend?** → §2 with the Trivy example.
+**Q5. What does least privilege look like in practice?**
+Start with no permissions. Add only the specific actions and resources the app needs; CloudTrail and IAM Access Analyzer show you what it really uses. Add conditions. Use separate roles for each service and each environment. Review them regularly, and add SCP guardrails on top.
 
-**Q7. How did you do "port hardening" at Koko?** → "Closed everything that wasn't needed: security groups allowed only the load balancer to reach services and only services to reach their databases, no SSH open to the internet, management access through controlled paths." (Say only what you actually changed.)
+**Q6. What is a supply-chain attack, and how do you defend against it?**
+Use §2, with the Trivy example.
 
-**Q8. How do you protect against DDoS on a public API?** → CloudFront/Global Accelerator in front (absorb at edge), AWS Shield (Standard automatically; Advanced for L3/4 + response team), WAF rate-based rules and managed rule groups, autoscaling with sane max, caching, per-customer API keys and throttling.
+**Q7. How did you do "port hardening" at Koko?**
+"I closed everything that wasn't needed. Security groups allowed only the load balancer to reach the services, and only the services to reach their databases. There was no SSH open to the internet, and management access went through controlled paths." Say only what you actually changed.
+
+**Q8. How do you protect a public API against DDoS?**
+Put CloudFront or Global Accelerator in front, so attacks are absorbed at the edge. Use AWS Shield: Standard is automatic, and Advanced adds layer 3 and 4 protection plus a response team. Add WAF rate-based rules and managed rule groups. Use autoscaling with a sensible maximum, caching, and per-customer API keys with throttling.
