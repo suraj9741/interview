@@ -2,11 +2,11 @@
 
 ![How a log-analysis pipeline transforms data at each pipe](diagrams/dv-07-bash-pipeline.drawio.svg)
 
-**Why this matters:** the JD says "Strong scripting and automation skills in Bash, Python, or Go", and the recruiter said "they can ask anything, code included". Bash is your strongest language: lead with it when they let you choose.
+**Why this matters:** the JD asks for "Strong scripting and automation skills in Bash, Python, or Go", and the recruiter said "they can ask anything, code included". Bash is your strongest language, so choose it when they let you pick.
 
-**Your past misses (NiCE, AWS Admin, Kentik):** `grep -E`, `sed -i`, `find -mtime`, awk fields. Every one is explained below with output **without vs with** the flag.
+**Topics you missed before (NiCE, AWS Admin, Kentik):** `grep -E`, `sed -i`, `find -mtime` and awk fields. Each one is explained below, with the output **without** the flag and **with** it.
 
-**Tested scripts:** [labs/bash/](labs/bash/): `log_report.sh`, `cleanup_old_logs.sh`, `health_check.sh`, `cert_expiry.sh`, plus `sample-access.log`. All run and pass `shellcheck` (12 Dec 2026). Outputs shown below are real.
+**Tested scripts:** the folder [labs/bash/](labs/bash/) has `log_report.sh`, `cleanup_old_logs.sh`, `health_check.sh` and `cert_expiry.sh`, plus `sample-access.log`. All of them run and pass `shellcheck` (checked 12 Dec 2026). The outputs shown below are real.
 
 ---
 
@@ -17,45 +17,50 @@
 set -euo pipefail
 ```
 
-| Part | Meaning | Without it |
-|---|---|---|
-| `#!/usr/bin/env bash` | Shebang: run with the first `bash` on `PATH` (portable across distros/macOS). `#!/bin/bash` hard-codes the path. | Script runs with whatever shell calls it, maybe `sh` (dash on Ubuntu), and bash features like `[[ ]]` break. |
-| `set -e` | Exit as soon as a command fails (non-zero). | Script carries on after a failed `cd` and runs `rm -rf *` in the wrong directory. |
-| `set -u` | Using an unset variable is an error. | `rm -rf "$DIR/"` with DIR unset becomes `rm -rf /`. |
-| `set -o pipefail` | A pipeline fails if **any** command in it fails. | `false \| true` returns 0: a failed `curl` piped into `grep` looks like success. |
-| Related | `set -x` prints each command before running (debug); `trap 'cleanup' EXIT` runs cleanup on any exit; `trap 'echo "failed at line $LINENO"' ERR`. | |
+**What each part does, and what goes wrong without it:**
 
-**When not to use `-e`:** loops that must continue past failures (see `health_check.sh`: it uses `set -uo pipefail` and checks exit codes itself).
+- **`#!/usr/bin/env bash`** is the shebang line. It runs the script with the first `bash` found on `PATH`, which works on every Linux distro and on macOS. `#!/bin/bash` would hard-code the path. Without a shebang, the script runs with whatever shell calls it. That may be `sh` (dash on Ubuntu), and then bash features such as `[[ ]]` break.
+- **`set -e`** makes the script stop as soon as any command fails (returns non-zero). Without it, the script carries on after a failed `cd`, and could then run `rm -rf *` in the wrong directory.
+- **`set -u`** makes it an error to use a variable that was never set. Without it, `rm -rf "$DIR/"` with `DIR` unset becomes `rm -rf /`.
+- **`set -o pipefail`** makes a pipeline fail if **any** command in it fails. Without it, `false | true` returns 0, so a failed `curl` piped into `grep` looks like success.
+- **Related options:**
+  - `set -x` prints each command before it runs, which helps with debugging.
+  - `trap 'cleanup' EXIT` runs a cleanup function whenever the script exits.
+  - `trap 'echo "failed at line $LINENO"' ERR` tells you which line failed.
+
+**When not to use `-e`:** in loops that must keep going after a failure. For example, `health_check.sh` uses `set -uo pipefail` (without `-e`) and checks the exit codes itself.
 
 ---
 
 ## 2. Variables, quoting, tests: the 10 rules
 
-1. **Always quote variables**: `"$file"`. Unquoted, a filename with a space becomes two arguments.
-2. `${1:?usage: …}` = use `$1`, or print the message and exit if it's missing/empty.
-3. `${2:-3}` = use `$2`, default `3`.
-4. `$(command)` = command substitution (not backticks).
-5. `$((a + b))` = integer arithmetic. **Bash has no floats**: use `awk` or `bc` for decimals.
-6. `[[ … ]]` (bash) over `[ … ]` (POSIX): no word splitting, supports `&&`, `=~` regex, pattern match.
-7. File tests: `-f` regular file, `-d` directory, `-r` readable, `-x` executable, `-s` non-empty, `-e` exists.
-8. String/number tests: `==` `!=` for strings; `-eq -ne -lt -gt` for integers (or `(( a < b ))`).
-9. `$?` = exit code of the last command; `$#` = number of args; `"$@"` = all args, each quoted separately; `$0` = script name.
-10. Functions: `name() { local x="$1"; … ; return 0; }`: `local` keeps variables inside the function.
+1. **Always quote variables**, for example `"$file"`. Without quotes, a filename with a space becomes two arguments.
+2. `${1:?usage: …}` uses `$1`. If `$1` is missing or empty, it prints the message and exits.
+3. `${2:-3}` uses `$2`, or `3` if `$2` is not given.
+4. `$(command)` runs a command and puts its output in place (command substitution). Use it instead of backticks.
+5. `$((a + b))` does integer arithmetic. **Bash has no decimal numbers**, so use `awk` or `bc` for decimals.
+6. Prefer `[[ … ]]` (bash) over `[ … ]` (POSIX). `[[ ]]` does not split words, and it supports `&&`, `=~` regex and pattern matching.
+7. File tests: `-f` is a regular file, `-d` a directory, `-r` readable, `-x` executable, `-s` not empty, and `-e` exists.
+8. Compare strings with `==` and `!=`. Compare integers with `-eq -ne -lt -gt`, or with `(( a < b ))`.
+9. Special variables: `$?` is the exit code of the last command, `$#` is the number of arguments, `"$@"` is all the arguments with each one quoted separately, and `$0` is the script's name.
+10. Functions look like `name() { local x="$1"; … ; return 0; }`. The word `local` keeps a variable inside the function.
 
-**Parameter expansion (used in `cert_expiry.sh`):**
+**Parameter expansion (used in `cert_expiry.sh`).** These cut parts out of a variable without calling another program. The examples use `target=api.example.com:8443`:
 
-| Expression | With `target=api.example.com:8443` |
+| Expression | Result and meaning |
 |---|---|
-| `${target%%:*}` | `api.example.com` (remove the **longest** match of `:*` from the **end**) |
-| `${target##*:}` | `8443` (remove the longest match of `*:` from the **start**) |
-| `${target%:*}` / `${target#*:}` | shortest-match versions |
-| `${#target}` | length: 20 |
-| `${target/example/acme}` | replace first match: `api.acme.com:8443` |
-| `${target:0:3}` | substring: `api` |
+| `${target%%:*}` | `api.example.com`: removes the **longest** match of `:*` from the **end** |
+| `${target##*:}` | `8443`: removes the longest match of `*:` from the **start** |
+| `${target%:*}` / `${target#*:}` | The same, but removing the **shortest** match |
+| `${#target}` | `20`: the length |
+| `${target/example/acme}` | `api.acme.com:8443`: replaces the first match |
+| `${target:0:3}` | `api`: a substring (start at 0, take 3 characters) |
 
 ---
 
 ## 3. grep (you missed `-E`)
+
+grep prints the lines that match a pattern.
 
 ```bash
 grep -E '" 5[0-9]{2} ' sample-access.log
@@ -63,20 +68,20 @@ grep -E '" 5[0-9]{2} ' sample-access.log
 
 | Flag | Meaning |
 |---|---|
-| `-E` | **Extended regex**: `+ ? { } | ( )` work as operators without backslashes. Same as the old `egrep`. |
-| `-i` | Ignore case |
-| `-v` | Invert: lines that **don't** match |
-| `-c` | Count matching lines |
+| `-E` | **Extended regex**: `+ ? { } \| ( )` work as operators without backslashes. Same as the old `egrep`. |
+| `-i` | Ignore upper and lower case |
+| `-v` | Invert: print lines that do **not** match |
+| `-c` | Count the matching lines |
 | `-n` | Show line numbers |
-| `-o` | Print only the matched part |
-| `-r` / `-R` | Recursive through directories |
-| `-l` | Only file names with a match |
-| `-w` | Whole word |
-| `-A 3` / `-B 3` / `-C 3` | 3 lines After / Before / around each match |
-| `-F` | Fixed string (no regex): fast, safe for strings with dots/brackets |
-| `-P` | Perl regex (`\d`, lookahead); GNU only |
+| `-o` | Print only the part that matched |
+| `-r` / `-R` | Search directories recursively |
+| `-l` | Print only the names of files that match |
+| `-w` | Match whole words only |
+| `-A 3` / `-B 3` / `-C 3` | Also print 3 lines After, Before, or around each match |
+| `-F` | Fixed string, not a regex. Fast, and safe for text with dots or brackets. |
+| `-P` | Perl regex (`\d`, lookahead). GNU grep only. |
 
-**Without vs with `-E`:**
+**Without `-E` and with `-E`:**
 
 ```text
 $ grep '" 5[0-9]{2} ' sample-access.log        # basic regex: { } are literal characters
@@ -87,9 +92,12 @@ $ grep -E '" 5[0-9]{2} ' sample-access.log     # extended: {2} means "exactly 2 
 10.0.1.9 - - [17/Dec/2026:09:00:04 +0530] "POST /api/v1/seal HTTP/1.1" 500 0 ...
 10.0.1.7 - - [17/Dec/2026:09:00:07 +0530] "POST /api/v1/seal HTTP/1.1" 503 0 ...
 ```
-In basic regex you'd need `5[0-9]\{2\}`. The pattern `" 5[0-9]{2} ` anchors on the closing quote of the request and the spaces around the status, so a `500` inside a URL or byte count doesn't match.
 
-More examples you should type once:
+- In basic regex, `{2}` is read as the literal characters `{2}`, so nothing matches. You would have to write `5[0-9]\{2\}`.
+- The pattern `" 5[0-9]{2} ` starts at the closing quote of the request and includes the spaces around the status code. This means a `500` inside a URL or a byte count does not match.
+
+More examples to type once yourself:
+
 ```bash
 grep -Ei 'error|timeout' app.log            # either word, any case
 grep -c ' 500 ' access.log                  # how many 500s
@@ -102,27 +110,28 @@ grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' access.log | sort -u   # unique IPs
 
 ## 4. awk (fields and maths)
 
-awk splits each line on whitespace into `$1, $2, … $NF` (`NF` = number of fields, `$NF` = last field, `$0` = whole line). For our log line:
+awk splits each line into fields on spaces. The fields are `$1, $2, …`. `NF` is the number of fields, so `$NF` is the last field, and `$0` is the whole line. For our sample log line, the fields are:
 
 ```text
 $1=10.0.1.7  $2=-  $3=-  $4=[17/Dec/2026:09:00:02  $5=+0530]  $6="POST  $7=/api/v1/seal
 $8=HTTP/1.1"  $9=502  $10=0  $11="-"  $12="sealing-cli/3.3"  $13=2.501 (= $NF)
 ```
 
-| Command | Does |
+| Command | What it does |
 |---|---|
-| `awk '{print $1}' f` | first field (client IP) |
-| `awk '$9 ~ /^5[0-9][0-9]$/' f` | lines where field 9 matches the regex (pattern with no action = print the line) |
-| `awk '$9 >= 500' f` | numeric comparison |
-| `awk -F: '{print $1}' /etc/passwd` | `-F:` sets the field separator to `:` |
-| `awk '{sum += $10} END {print sum}' f` | total bytes; `END` runs after the last line |
-| `awk '{c[$9]++} END {for (k in c) print k, c[k]}' f` | count per status with an associative array (replaces `sort \| uniq -c`) |
-| `awk -v t=5 '$NF > t' f` | `-v` passes a shell value in as an awk variable |
-| `awk 'NR==1'` / `NR>1` | first line / skip header (`NR` = line number) |
+| `awk '{print $1}' f` | Prints the first field (the client IP) |
+| `awk '$9 ~ /^5[0-9][0-9]$/' f` | Prints lines where field 9 matches the regex. A pattern with no action prints the line. |
+| `awk '$9 >= 500' f` | A numeric comparison on field 9 |
+| `awk -F: '{print $1}' /etc/passwd` | `-F:` makes `:` the field separator |
+| `awk '{sum += $10} END {print sum}' f` | Adds up the bytes. The `END` block runs after the last line. |
+| `awk '{c[$9]++} END {for (k in c) print k, c[k]}' f` | Counts each status code with an associative array. It replaces `sort \| uniq -c`. |
+| `awk -v t=5 '$NF > t' f` | `-v` passes a shell value into awk as a variable |
+| `awk 'NR==1'` / `NR>1` | The first line only, or skip the header line. `NR` is the line number. |
 
-**Why awk instead of grep here?** grep finds lines; awk understands **columns** and does **arithmetic**. "Status code is 5xx" is a statement about field 9, which grep can only approximate with a careful regex. "Average latency" needs maths, which grep and bash can't do with decimals.
+**Why use awk instead of grep here?** grep finds lines, but awk understands **columns** and can do **arithmetic**. "The status code is 5xx" is a statement about field 9, and grep can only approximate it with a careful regex. "The average latency" needs maths with decimals, which grep and bash cannot do.
 
-**Without vs with a field condition:**
+**Without a field condition and with one:**
+
 ```text
 $ awk '/5[0-9][0-9]/' sample-access.log | wc -l     # regex on the whole line
 8                                                   # every line matches ("512", "+0530"...)
@@ -130,26 +139,29 @@ $ awk '$9 ~ /^5[0-9][0-9]$/' sample-access.log | wc -l   # regex on field 9 only
 3
 ```
 
+The first command matches every line, because text such as "512" or "+0530" appears somewhere in each line. The second checks only field 9, from start (`^`) to end (`$`), so it finds the 3 real 5xx responses.
+
 ---
 
 ## 5. sed (you missed `-i`)
+
+sed edits text line by line. The most common use is search and replace.
 
 ```bash
 sed -i 's/LOG_LEVEL=info/LOG_LEVEL=debug/' app.env
 ```
 
-| Part / flag | Meaning |
-|---|---|
-| `s/old/new/` | Substitute the first match on each line |
-| `s/old/new/g` | **g** = every match on the line |
-| `-i` | Edit the file **in place**. Without `-i`, sed prints the result to stdout and the file is unchanged. |
-| `-i.bak` | In place, keep a backup `app.env.bak` (do this on servers) |
-| `-n '5,10p'` | `-n` suppresses default printing; `p` prints lines 5-10 |
-| `'/^#/d'` | delete comment lines |
-| `-E` | extended regex (like grep -E) |
-| `s|/old/path|/new/path|` | any delimiter works; useful when the text has `/` |
+- **`s/old/new/`** replaces the first match on each line.
+- **`s/old/new/g`** replaces every match on the line. The `g` means global.
+- **`-i`** edits the file **in place**. Without `-i`, sed prints the result to the screen and the file stays unchanged.
+- **`-i.bak`** edits in place and keeps a backup called `app.env.bak`. Do this on servers.
+- **`-n '5,10p'`** prints only lines 5 to 10. `-n` turns off the normal printing, and `p` prints the chosen lines.
+- **`'/^#/d'`** deletes comment lines.
+- **`-E`** turns on extended regex, the same as `grep -E`.
+- **`s|/old/path|/new/path|`** shows that any character can be the delimiter. This is useful when the text contains `/`.
 
-**Without vs with `-i`:**
+**Without `-i` and with `-i`:**
+
 ```text
 $ cat app.env
 LOG_LEVEL=info
@@ -161,45 +173,52 @@ $ sed -i 's/info/debug/' app.env     # no output; the file itself changed
 $ cat app.env
 LOG_LEVEL=debug
 ```
-macOS/BSD sed needs `sed -i '' 's/…/…/'` (an explicit empty backup suffix). On Linux, `-i` alone works.
+
+On macOS and BSD, sed needs `sed -i '' 's/…/…/'`, with an explicit empty backup suffix. On Linux, `-i` alone works.
 
 ---
 
 ## 6. find (you missed `-mtime`)
 
+find searches for files by name, type, age and size.
+
 ```bash
 find /var/log/myapp -type f -name '*.log' -mtime +7 -delete
 ```
 
-| Part | Meaning |
-|---|---|
-| `/var/log/myapp` | Where to start (recursive by default) |
-| `-type f` | Regular files only (`d` = directories, `l` = symlinks). Without it you might match a directory named `x.log`. |
-| `-name '*.log'` | Name pattern; **quote it** so the shell doesn't expand `*` in the current directory first. `-iname` = case-insensitive. |
-| `-mtime +7` | Modified **more than 7 days ago** (in 24-hour units, rounded down: `+7` really means ≥ 8 full days). `-mtime -7` = within the last 7 days; `-mtime 7` = exactly 7. |
-| `-mmin -30` | Modified in the last 30 minutes |
-| `-size +100M` | Bigger than 100 MB |
-| `-maxdepth 1` | Don't descend |
-| `-delete` | Delete matches. **Run with `-print` first** (dry run), which is what `cleanup_old_logs.sh` does. |
-| `-exec gzip {} \;` / `-exec gzip {} +` | Run a command per file (`\;`) or with many files at once (`+`, faster) |
+- **`/var/log/myapp`** is where the search starts. find searches all subfolders by default.
+- **`-type f`** keeps only regular files. `d` means directories and `l` means symlinks. Without it, you might match a directory called `x.log`.
+- **`-name '*.log'`** matches the file name. **Quote the pattern**, so the shell does not expand `*` in the current directory first. `-iname` ignores case.
+- **`-mtime +7`** means modified **more than 7 days ago**. find counts in whole 24-hour units and rounds down, so `+7` really means at least 8 full days. `-mtime -7` means within the last 7 days, and `-mtime 7` means exactly 7.
+- **`-mmin -30`** means modified in the last 30 minutes.
+- **`-size +100M`** means bigger than 100 MB.
+- **`-maxdepth 1`** stops find from going into subfolders.
+- **`-delete`** deletes what matched. **Run it with `-print` first** as a dry run. That is what `cleanup_old_logs.sh` does.
+- **`-exec gzip {} \;`** runs the command once for each file. **`-exec gzip {} +`** runs it once with many files at a time, which is faster.
 
-Real output of the lab (an old file dated 10 days ago, a new one today):
+Real output of the lab, with one file dated 10 days ago and one from today:
+
 ```text
 $ ./cleanup_old_logs.sh /tmp/lt 7
 Files under /tmp/lt older than 7 days:
 /tmp/lt/old.log
 Dry run. Re-run with --yes to delete.
 ```
-**Without `-mtime +7`** the list would include `new.log` too, and `--yes` would delete today's log.
 
-Disk full? The classic investigation:
+**Without `-mtime +7`**, the list would also include `new.log`, and running with `--yes` would delete today's log.
+
+**The disk is full. The classic investigation:**
+
 ```bash
 df -h                                   # which filesystem is full (-h human sizes)
 du -xh / --max-depth=1 2>/dev/null | sort -rh | head   # biggest top-level dirs on this filesystem
 find / -xdev -type f -size +500M 2>/dev/null           # big files, same filesystem only
 lsof +L1                                # deleted files still held open by a process (space not freed until it restarts)
 ```
-`-x` / `-xdev` = stay on one filesystem (don't wander into `/proc` or mounted volumes). `sort -rh` = reverse, human-number-aware (`2G` > `900M`). `2>/dev/null` hides permission-denied noise.
+
+- `-x` (in du) and `-xdev` (in find) keep the search on one filesystem, so it does not wander into `/proc` or mounted volumes.
+- `sort -rh` sorts in reverse and understands human sizes, so `2G` comes before `900M`.
+- `2>/dev/null` hides the "permission denied" messages.
 
 ---
 
@@ -209,15 +228,16 @@ lsof +L1                                # deleted files still held open by a pro
 awk '{ print $1 }' sample-access.log | sort | uniq -c | sort -rn | head -n 3
 ```
 
-| Step | Output (from the sample log) | Why this step |
-|---|---|---|
-| `awk '{print $1}'` | 8 lines, one IP each: `10.0.1.5`, `10.0.1.7`, `10.0.1.5`, … | Keep only the column we care about |
-| `\| sort` | Same IPs grouped together | **`uniq` only collapses adjacent duplicates**: without sort, `uniq -c` gives wrong counts |
-| `\| uniq -c` | `4 10.0.1.5`, `3 10.0.1.7`, `1 10.0.1.9` (in IP order) | `-c` prefixes each line with its count |
-| `\| sort -rn` | Biggest count first | `-n` numeric (otherwise "10" sorts before "9"), `-r` reverse |
-| `\| head -n 3` | Top 3 | |
+What each step does, with the output from the sample log:
+
+1. **`awk '{print $1}'`** keeps only the column we care about. The output is 8 lines with one IP each: `10.0.1.5`, `10.0.1.7`, `10.0.1.5`, and so on.
+2. **`| sort`** puts identical IPs next to each other. This is needed because **`uniq` only joins duplicates that are next to each other**. Without sort, `uniq -c` gives wrong counts.
+3. **`| uniq -c`** joins the duplicates and puts the count in front of each line: `4 10.0.1.5`, `3 10.0.1.7`, `1 10.0.1.9` (still in IP order).
+4. **`| sort -rn`** puts the biggest count first. `-n` sorts as numbers (otherwise "10" comes before "9"), and `-r` reverses the order.
+5. **`| head -n 3`** keeps the top 3.
 
 **Without `sort` before `uniq -c`:**
+
 ```text
 $ awk '{print $1}' sample-access.log | uniq -c
       1 10.0.1.5
@@ -225,13 +245,15 @@ $ awk '{print $1}' sample-access.log | uniq -c
       1 10.0.1.5
       ...            # 10.0.1.5 appears several times with count 1
 ```
-**Without `-n` in the second sort:** counts compare as text, so `10` would come before `9`.
+
+**Without `-n` in the second sort**, the counts are compared as text, so `10` would come before `9`.
 
 ---
 
 ## 8. `log_report.sh` (the full script, explained)
 
 Real output:
+
 ```text
 $ ./log_report.sh sample-access.log 3
 Total requests : 8
@@ -254,18 +276,22 @@ Slowest 3 requests (seconds, method, path):
 0.950 POST /api/v1/seal
 ```
 
-Line by line (see [the script](labs/bash/log_report.sh)):
+The important lines, one by one (see [the script](labs/bash/log_report.sh)):
 
-| Line | Explanation |
-|---|---|
-| `log="${1:?usage: …}"` | First argument required. |
-| `top="${2:-3}"` | Second optional, default 3. |
-| `[[ -r "$log" ]] \|\| { echo … >&2; exit 1; }` | Readable? If not, error to **stderr** (`>&2`) and exit 1. `{ …; }` groups commands (needs the `;` before `}`). |
-| `total=$(wc -l < "$log")` | `wc -l < file` prints just the number. `wc -l file` would print `8 sample-access.log` and you'd have to cut the name off. |
-| `errors=$(awk '$9 ~ /^5[0-9][0-9]$/' "$log" \| wc -l)` | Count 5xx by field 9. |
-| `awk -v e=… -v t=… 'BEGIN { printf "%.1f%%" … }'` | Float maths in awk. `BEGIN` runs before reading input, so no input file needed. `%%` prints a literal `%`. `(t ? e*100/t : 0)` avoids division by zero on an empty log. |
-| `grep -E '" 5[0-9]{2} ' … \| awk '{print $9}' \| sort \| uniq -c \| sort -rn` | 5xx lines → status → count per status. |
-| `awk '{ print $NF, $6, $7 }' \| tr -d '"' \| sort -rn \| head` | Last field = response time; `$6` is `"POST` so `tr -d '"'` deletes quote characters; numeric reverse sort = slowest first. |
+- **`log="${1:?usage: …}"`** makes the first argument required.
+- **`top="${2:-3}"`** makes the second argument optional, with 3 as the default.
+- **`[[ -r "$log" ]] || { echo … >&2; exit 1; }`** checks that the file is readable. If it is not, it writes an error to **stderr** (`>&2`) and exits with 1. The braces `{ …; }` group commands, and they need the `;` before the closing `}`.
+- **`total=$(wc -l < "$log")`** counts the lines. With `< file`, `wc -l` prints only the number. `wc -l file` would print `8 sample-access.log`, and you would have to cut off the name.
+- **`errors=$(awk '$9 ~ /^5[0-9][0-9]$/' "$log" | wc -l)`** counts the 5xx responses using field 9.
+- **`awk -v e=… -v t=… 'BEGIN { printf "%.1f%%" … }'`** does the decimal maths in awk.
+  - The `BEGIN` block runs before awk reads any input, so no input file is needed.
+  - `%%` prints a literal `%` sign.
+  - `(t ? e*100/t : 0)` avoids dividing by zero when the log is empty.
+- **`grep -E '" 5[0-9]{2} ' … | awk '{print $9}' | sort | uniq -c | sort -rn`** finds the 5xx lines, takes the status code, and counts each code.
+- **`awk '{ print $NF, $6, $7 }' | tr -d '"' | sort -rn | head`** finds the slowest requests.
+  - The last field (`$NF`) is the response time.
+  - `$6` is `"POST`, so `tr -d '"'` deletes the quote characters.
+  - Sorting numbers in reverse puts the slowest first.
 
 ---
 
@@ -275,15 +301,23 @@ Line by line (see [the script](labs/bash/log_report.sh)):
 code=$(curl -s -o /dev/null -w '%{http_code}' --max-time "$timeout" "$url")
 ```
 
-| curl flag | Meaning | Without it |
-|---|---|---|
-| `-s` | Silent: no progress bar | Progress meter garbage in the output |
-| `-o /dev/null` | Throw the body away | The HTML/JSON body is printed and mixed into `$code` |
-| `-w '%{http_code}'` | After the transfer, print just the status code | You'd have to parse headers |
-| `--max-time 5` | Give up after 5 s total | A hung server blocks the script forever |
-| Related | `-f` (exit non-zero on HTTP ≥ 400), `-I` (HEAD, headers only), `-L` (follow redirects), `-k` (ignore TLS errors: never in prod checks), `-v` (debug: shows DNS, TLS handshake, headers), `--retry 3`, `-w '%{time_total}'` (latency) | |
+**What each curl flag does, and what goes wrong without it:**
+
+- **`-s`** (silent) hides the progress bar. Without it, the progress meter adds junk to the output.
+- **`-o /dev/null`** throws the response body away. Without it, the HTML or JSON body is printed and mixed into `$code`.
+- **`-w '%{http_code}'`** prints only the status code after the request finishes. Without it, you would have to parse the headers.
+- **`--max-time 5`** gives up after 5 seconds in total. Without it, a server that hangs blocks the script forever.
+- **Related flags:**
+  - `-f` makes curl exit with non-zero when the HTTP status is 400 or higher.
+  - `-I` sends a HEAD request and shows only the headers.
+  - `-L` follows redirects.
+  - `-k` ignores TLS errors. Never use it in production checks.
+  - `-v` shows debug details: DNS, the TLS handshake and the headers.
+  - `--retry 3` retries the request.
+  - `-w '%{time_total}'` prints the latency.
 
 Real run against a local server:
+
 ```text
 OK    http://127.0.0.1:8098/healthz
   http://127.0.0.1:8098/missing attempt 1/3 -> HTTP 404
@@ -292,10 +326,11 @@ OK    http://127.0.0.1:8098/healthz
 FAIL  http://127.0.0.1:8098/missing
 rc=1
 ```
-- `for attempt in $(seq 1 "$retries")` → 1 2 3. `sleep $((attempt * 2))` → linear backoff 2, 4, 6 s.
-- `ok=true` / `if $ok` → runs the command `true` or `false`; a common bash idiom for booleans.
-- Diagnostics go to stderr (`>&2`), results to stdout: you can pipe results without the noise.
-- `exit "$failed"` → **the exit code is the API**: cron, Jenkins, Kubernetes CronJob, Nagios all decide pass/fail from it. Your Blackbox Exporter work is the production version of this script.
+
+- `for attempt in $(seq 1 "$retries")` loops over 1, 2 and 3. `sleep $((attempt * 2))` waits 2, then 4, then 6 seconds, which is a linear backoff.
+- `ok=true` and then `if $ok` actually runs the command `true` or `false`. This is a common bash idiom for true/false values.
+- Diagnostic messages go to stderr (`>&2`) and results go to stdout. This lets you pipe the results without the noise.
+- `exit "$failed"` sets the exit code, and **the exit code is how other tools read the result**. Cron, Jenkins, a Kubernetes CronJob and Nagios all decide pass or fail from it. Your Blackbox Exporter work is the production version of this script.
 
 ---
 
@@ -307,25 +342,27 @@ end=$(echo | openssl s_client -servername "$host" -connect "$host:$port" 2>/dev/
 days=$(( ( $(date -d "$end" +%s) - $(date +%s) ) / 86400 ))
 ```
 
-| Piece | Meaning |
-|---|---|
-| `echo \|` | Sends an empty line so `s_client` closes the connection instead of waiting for input |
-| `openssl s_client -connect host:port` | Opens a TLS connection and prints the server's certificate chain |
-| `-servername "$host"` | Sends **SNI**; without it, a server hosting many sites (ALB, CloudFront, nginx) may return the **default** certificate, and you check the wrong cert |
-| `2>/dev/null` | Hide handshake chatter |
-| `openssl x509 -noout -enddate` | Parse the cert; `-noout` don't print the PEM; `-enddate` prints `notAfter=Jan  1 07:28:40 2027 GMT` |
-| `cut -d= -f2` | Split on `=`, take field 2 → the date |
-| `date -d "$end" +%s` | Convert to epoch seconds (GNU date; macOS uses `date -j -f`) |
-| `/ 86400` | Seconds per day |
+What each piece does:
 
-Real run (a 20-day test certificate):
+- **`echo |`** sends an empty line, so `s_client` closes the connection instead of waiting for input.
+- **`openssl s_client -connect host:port`** opens a TLS connection and prints the server's certificate chain.
+- **`-servername "$host"`** sends **SNI** (the name of the site you want). Without it, a server that hosts many sites, such as an ALB, CloudFront or nginx, may return its **default** certificate, and you check the wrong one.
+- **`2>/dev/null`** hides the handshake messages.
+- **`openssl x509 -noout -enddate`** reads the certificate. `-noout` stops it from printing the certificate itself, and `-enddate` prints a line like `notAfter=Jan  1 07:28:40 2027 GMT`.
+- **`cut -d= -f2`** splits that line on `=` and takes the second part, which is the date.
+- **`date -d "$end" +%s`** converts the date to seconds since 1970 (epoch seconds). This is GNU date. On macOS, use `date -j -f`.
+- **`/ 86400`** divides by the number of seconds in a day.
+
+Real run with a test certificate that lasts 20 days:
+
 ```text
 $ ./cert_expiry.sh 30 localhost:8443
 WARN  localhost:8443 expires in 19 days (Jan  1 07:28:40 2027 GMT)      # rc=1
 $ ./cert_expiry.sh 10 localhost:8443
 OK    localhost:8443 expires in 19 days                                 # rc=0
 ```
-In production the better answer is: ACM certificates renew automatically; for others, cert-manager in Kubernetes, and a Blackbox Exporter `probe_ssl_earliest_cert_expiry` alert at 30/14/7 days ([09](09-observability.md)).
+
+**The better production answer:** ACM certificates renew automatically. For other certificates, use cert-manager in Kubernetes, and add a Blackbox Exporter alert on `probe_ssl_earliest_cert_expiry` at 30, 14 and 7 days ([09](09-observability.md)).
 
 ---
 
@@ -333,28 +370,29 @@ In production the better answer is: ACM certificates renew automatically; for ot
 
 | Task | Command |
 |---|---|
-| Processes using most memory | `ps aux --sort=-%mem \| head` |
-| Who listens on port 8080 | `ss -tlnp \| grep :8080` (`-t` TCP, `-l` listening, `-n` numeric, `-p` process) |
-| Follow a log and filter | `tail -F app.log \| grep --line-buffered ERROR` (`-F` survives log rotation) |
-| Count lines with ERROR per hour | `grep ERROR app.log \| awk '{print substr($2,1,2)}' \| sort \| uniq -c` |
-| Replace in many files | `grep -rl 'old.example.com' . \| xargs sed -i 's/old\.example\.com/new.example.com/g'` |
-| Run a command on every pod | `kubectl get pods -n x -o name \| xargs -I{} kubectl exec {} -n x -- date` |
-| Check a port is open | `nc -zv host 5432` / `timeout 3 bash -c '</dev/tcp/host/5432'` |
-| Last 10 failed SSH logins | `grep 'Failed password' /var/log/auth.log \| tail` / `journalctl -u ssh --since today` |
-| Archive and compress a dir | `tar -czf backup-$(date +%F).tar.gz /etc/myapp` (`-c` create, `-z` gzip, `-f` file; `-x` extract, `-t` list) |
+| Processes using the most memory | `ps aux --sort=-%mem \| head` |
+| Who is listening on port 8080 | `ss -tlnp \| grep :8080` (`-t` TCP, `-l` listening, `-n` numbers not names, `-p` show the process) |
+| Follow a log and filter it | `tail -F app.log \| grep --line-buffered ERROR` (`-F` keeps following after log rotation) |
+| Count ERROR lines per hour | `grep ERROR app.log \| awk '{print substr($2,1,2)}' \| sort \| uniq -c` |
+| Replace text in many files | `grep -rl 'old.example.com' . \| xargs sed -i 's/old\.example\.com/new.example.com/g'` |
+| Run a command in every pod | `kubectl get pods -n x -o name \| xargs -I{} kubectl exec {} -n x -- date` |
+| Check that a port is open | `nc -zv host 5432` or `timeout 3 bash -c '</dev/tcp/host/5432'` |
+| The last 10 failed SSH logins | `grep 'Failed password' /var/log/auth.log \| tail` or `journalctl -u ssh --since today` |
+| Archive and compress a folder | `tar -czf backup-$(date +%F).tar.gz /etc/myapp` (`-c` create, `-z` gzip, `-f` file name; `-x` extract, `-t` list) |
 | Read a file line by line | `while IFS= read -r line; do …; done < file` (`IFS=` keeps leading spaces, `-r` keeps backslashes) |
 
 ---
 
 ## 12. Live-coding drills (do them from a blank file, out loud)
 
-1. Print the 5 most frequent error messages in `app.log` (lines containing `ERROR`, message after the first `: `).
-2. Write a script that takes a directory and prints the 3 largest files with sizes.
-3. Write a script that checks if a service (`nginx`) is active and restarts it if not, logging to a file with a timestamp.
-4. Parse the sample log: average response time of `POST /api/v1/seal` requests (answer for the sample: (2.501+0.950+1.802+0.002)/4 = 1.314).
+1. Print the 5 most frequent error messages in `app.log`. These are lines that contain `ERROR`, and the message is the text after the first `: `.
+2. Write a script that takes a directory and prints its 3 largest files with their sizes.
+3. Write a script that checks whether a service (`nginx`) is active, restarts it if not, and writes a log line with a timestamp.
+4. Using the sample log, find the average response time of `POST /api/v1/seal` requests. For the sample, the answer is (2.501 + 0.950 + 1.802 + 0.002) / 4 = 1.314.
 5. Rename all `*.txt` files in a directory to `*.bak`.
 
 Model answers:
+
 ```bash
 # 1
 grep 'ERROR' app.log | cut -d: -f2- | sort | uniq -c | sort -rn | head -5
@@ -367,7 +405,11 @@ awk '$6=="\"POST" && $7=="/api/v1/seal" {s+=$NF; n++} END {if (n) printf "%.3f\n
 # 5
 for f in *.txt; do [[ -e "$f" ]] || continue; mv -- "$f" "${f%.txt}.bak"; done
 ```
-- (1) `cut -d: -f2-` = fields 2 to the end, split on `:`.
-- (3) `systemctl is-active --quiet` returns 0 if active, prints nothing; `||` runs the block only on failure.
-- (4) `$6=="\"POST"` compares to the literal `"POST` (escaped quote inside the awk string).
-- (5) `[[ -e "$f" ]] || continue` handles the no-match case, where `*.txt` stays literal; `mv --` ends options so a file named `-x.txt` isn't read as a flag; `${f%.txt}` strips the suffix.
+
+- **Answer 1:** `cut -d: -f2-` splits each line on `:` and keeps field 2 through to the end.
+- **Answer 3:** `systemctl is-active --quiet` returns 0 if the service is active and prints nothing. The `||` runs the block in braces only when the check fails.
+- **Answer 4:** `$6=="\"POST"` compares field 6 with the literal text `"POST`. The `\"` is an escaped quote inside the awk string.
+- **Answer 5:**
+  - `[[ -e "$f" ]] || continue` handles the case where no file matches. In that case `*.txt` stays as the literal text `*.txt`, and the loop skips it.
+  - `mv --` marks the end of options, so a file called `-x.txt` is not read as a flag.
+  - `${f%.txt}` removes the `.txt` ending.
