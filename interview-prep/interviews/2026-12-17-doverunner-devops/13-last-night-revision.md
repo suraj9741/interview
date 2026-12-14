@@ -13,6 +13,7 @@ One page of facts you must not fumble. Read it once Wednesday evening and once T
 | **2 h → 20 min** env setup | Perfios: Ansible |
 | **99.9%** uptime | Koko and Perfios |
 | **3 clusters, 6-7 services each, ~100 pods** | Koko EKS (dev/stage/prod), HPA, RDS per service with read replica |
+| **ALB from Ingress, host + path rules** | Koko: one hostname per service (a.<domain>, b.<domain>), path rules inside; AWS Load Balancer Controller, target-type ip, IngressGroup shares one ALB |
 | **1 Auto Mode cluster per env (dev, staging + qa, prod); confirm 2 vs 3** | One2N Mixxi: 3 services (~15 workloads in prod), Kafka (MSK), pod subnets on secondary CIDR, GitHub Actions OIDC → ECR → Argo CD, Terragrunt |
 | **6+ yrs total, 5.7 in DevOps/SRE** | Exact v2 resume wording |
 

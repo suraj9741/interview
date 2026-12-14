@@ -347,11 +347,12 @@ def incident_flow():
 def koko_architecture():
     d = Diagram("dv-13-koko-architecture", 1260, 800, "Koko Networks (my last full-time SRE role): the setup I draw when asked for a past-company architecture")
     node(d, "usr", 40, 70, "users", "Customers + agents\n(pay with M-Pesa)", w=150)
-    d.group("std", 210, 40, 640, 130, "Standard EKS pieces I filled in (dashed = confirm before Thursday)", "white", dashed=True, size=11)
-    node(d, "r53", 240, 76, "route53", "Route 53", w=110)
-    node(d, "alb", 390, 76, "alb", "ALB ingress", w=110)
-    node(d, "nat", 540, 76, "nat-gateway", "NAT gateway\n(egress to M-Pesa)", w=140)
-    node(d, "ecr", 700, 76, "ecr", "ECR images", w=120)
+    d.group("ing", 200, 40, 380, 130, "Entry (confirmed): Kubernetes Ingress → ALB", "aws-gen", aws=True, size=11)
+    node(d, "r53", 216, 76, "route53", "DNS: one hostname per service\na.<domain>, b.<domain>", w=180)
+    node(d, "alb", 400, 76, "alb", "ALB: host-based +\npath-based rules", w=170)
+    d.group("std", 600, 40, 250, 130, "Filled in (dashed = confirm)", "white", dashed=True, size=11)
+    node(d, "nat", 610, 76, "nat-gateway", "NAT gateway\n(egress to M-Pesa)", w=120)
+    node(d, "ecr", 735, 76, "ecr", "ECR images", w=110)
     d.edge("usr", "r53"); d.edge("r53", "alb")
     d.group("aws", 20, 196, 830, 330, "AWS: everything provisioned with Terraform (I)", "aws-gen", aws=True, size=12)
     for k, (x, env) in enumerate([(36, "prod"), (310, "stage"), (584, "dev")]):
@@ -360,7 +361,7 @@ def koko_architecture():
         row(d, f"db{k}", x + 12, 326, 230, "rds", "RDS per service\n+ read replica", h=46)
         row(d, f"pm{k}", x + 12, 382, 230, "prometheus", "Prometheus (local)", h=46)
         row(d, f"sec{k}", x + 12, 438, 230, "secrets-manager", "Secrets Manager → pods", h=46)
-    d.edge("alb", "c0", dashed=True)
+    d.edge("alb", "c0", "Ingress rules")
     d.text("pods", 36, 512, 800, 14, "~100 pods across the three clusters · migrated from Docker Swarm (I) · images 30-40% smaller", size=10)
     d.group("obs", 870, 40, 370, 300, "Observability (I designed)", "aws-mgmt", aws=True, size=12)
     row(d, "cen", 886, 78, 340, "prometheus", "Central Prometheus\n(/federate from each cluster)", h=46)
@@ -384,7 +385,7 @@ def koko_architecture():
     d.edge("argo", "c2", "sync", points=[(1102, 536), (711, 536)])
     d.text("cap", 20, 728, 1220, 66, "Say it in this order: users → edge → clusters → data → secrets/access → CI/CD → monitoring. Use \"I\" for what you built\n"
            "(Terraform clusters, Swarm → EKS, Argo CD, federated Prometheus, Blackbox) and \"we\" for team work. Before Thursday: replace every dashed\n"
-           "box with what Koko really used (ingress, NAT, registry), or leave it out. Don't draw what you can't defend.", size=11)
+           "box with what Koko really used (NAT, registry, DNS provider), or leave it out. Don't draw what you can't defend.", size=11)
     return d
 
 
